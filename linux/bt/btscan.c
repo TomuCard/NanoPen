@@ -4,13 +4,15 @@
  * long. bluetoothd stops a discovery as soon as the D-Bus client that
  * started it goes away, so dbus-send cannot do this: StartDiscovery and
  * StopDiscovery go out on one connection, held for the whole time.
+ * NanoPen: linked into btserial (bt/btserial.c), which runs this when it
+ * is called as btscan.
  */
 #include <dbus/dbus.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
 
-static int call(DBusConnection *c, const char *method)
+static int scan_call(DBusConnection *c, const char *method)
 {
 	DBusMessage *m, *r;
 	DBusError e;
@@ -30,7 +32,7 @@ static int call(DBusConnection *c, const char *method)
 	return 0;
 }
 
-int main(int argc, char **argv)
+int btscan_main(int argc, char **argv)
 {
 	int secs = argc > 1 ? atoi(argv[1]) : 8;
 	DBusConnection *c;
@@ -43,7 +45,7 @@ int main(int argc, char **argv)
 		fprintf(stderr, "btscan: no system bus: %s\n", e.message);
 		return 1;
 	}
-	if (call(c, "StartDiscovery"))
+	if (scan_call(c, "StartDiscovery"))
 		return 1;
 	clock_gettime(CLOCK_MONOTONIC, &t0);
 	do {
@@ -51,6 +53,6 @@ int main(int argc, char **argv)
 		dbus_connection_read_write_dispatch(c, 200);
 		clock_gettime(CLOCK_MONOTONIC, &t);
 	} while (t.tv_sec - t0.tv_sec < secs);
-	call(c, "StopDiscovery");
+	scan_call(c, "StopDiscovery");
 	return 0;
 }

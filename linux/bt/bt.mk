@@ -16,10 +16,12 @@ $(OUT)/btaddr: bt/btaddr.c $(SYSROOT)/lib/libc.a
 	SYSROOT=$(SYSROOT) CROSS=$(CROSS) $(UCC) -O2 -Wall -Wextra -o $@ $<
 	$(CROSS)strip $@
 
-# with libdbus, built like the rest of the userland (int-sized enums)
-$(OUT)/btscan: bt/btscan.c $(OUT)/bt-built
+# btserial: the Bluetooth serial port for a phone (RFCOMM) and, called as
+# btscan, the scan: one program, so one static copy of libdbus. Built with
+# libdbus like the rest of the userland (int-sized enums).
+$(OUT)/btserial: bt/btserial.c bt/btscan.c $(OUT)/bt-built
 	$(OUT)/bttools/arm-linux-musleabi-gcc -O2 -Wall -Wextra -I$(BT_ROOT)/usr/include/dbus-1.0 \
-	  -I$(BT_ROOT)/usr/lib/dbus-1.0/include -o $@ $< -ldbus-1
+	  -I$(BT_ROOT)/usr/lib/dbus-1.0/include -o $@ bt/btserial.c bt/btscan.c -ldbus-1
 	$(CROSS)strip $@
 
 # the programs, packed in two archives that bt unpacks into RAM only while
@@ -28,11 +30,12 @@ $(OUT)/btscan: bt/btscan.c $(OUT)/bt-built
 #   bt.tar.xz        "bt on": D-Bus, bluetoothd and our helpers (links, scans)
 #   bt-audio.tar.xz  "bt audio on": the sound for headphones
 BT_PROGS := $(BT_ROOT)/usr/bin/dbus-daemon $(BT_ROOT)/usr/bin/dbus-send \
-            $(BT_ROOT)/usr/libexec/bluetooth/bluetoothd $(OUT)/btaddr $(OUT)/btscan
+            $(BT_ROOT)/usr/libexec/bluetooth/bluetoothd $(OUT)/btaddr $(OUT)/btserial
 BT_AUDIO_PROGS := $(BT_ROOT)/usr/bin/bluealsa $(BT_ROOT)/usr/bin/bluealsa-cli $(OUT)/btpcm
-$(OUT)/bt.tar.xz: $(OUT)/bt-built $(OUT)/btaddr $(OUT)/btscan
+$(OUT)/bt.tar.xz: $(OUT)/bt-built $(OUT)/btaddr $(OUT)/btserial
 	rm -rf $(OUT)/btpack && mkdir -p $(OUT)/btpack
 	cp $(BT_PROGS) $(OUT)/btpack/
+	ln -s btserial $(OUT)/btpack/btscan
 	tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C $(OUT)/btpack -cf - . | \
 	  xz --check=crc32 --lzma2=preset=9e,dict=4MiB > $@.tmp && mv $@.tmp $@
 $(OUT)/bt-audio.tar.xz: $(OUT)/bt-built $(OUT)/btpcm

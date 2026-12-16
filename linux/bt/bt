@@ -218,6 +218,10 @@ on() {
     wait_for 10 powered || prop $HCI org.bluez.Adapter1 Powered boolean:true ||
         say "could not power the adapter"
     prop $HCI org.bluez.Adapter1 Pairable boolean:true
+    # the name others see: NANOPEN_BT_NAME of .env (/etc/nanopen.env)
+    NANOPEN_BT_NAME=
+    [ -r /etc/nanopen.env ] && . /etc/nanopen.env
+    [ -n "$NANOPEN_BT_NAME" ] && prop $HCI org.bluez.Adapter1 Alias string:"$NANOPEN_BT_NAME"
     touch $RUN/on
     say "on"
 }

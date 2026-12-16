@@ -80,6 +80,27 @@ cd NanoPen/linux
 make                      # -> build/linux.bin (≈ 7 min la 1re fois, plus les téléchargements)
 ```
 
+### Tes valeurs : `.env`
+
+Le nom Bluetooth de l'iPod, le code d'association et la durée de visibilité
+sont dans `linux/.env`, à créer depuis l'exemple :
+
+```sh
+cd NanoPen/linux
+cp .env.example .env      # puis modifie .env
+make && make copy         # les valeurs partent dans linux.bin
+```
+
+| Valeur | Par défaut | Sert à |
+|---|---|---|
+| `NANOPEN_BT_NAME` | `iPod nano` | le nom que voient le téléphone et le PC (32 caractères au plus, sans apostrophe) |
+| `NANOPEN_BT_PIN` | `0000` | le code donné à un appareil qui en demande un (tuile Mobile), 4 à 16 chiffres |
+| `NANOPEN_BT_VISIBLE` | `180` | les secondes de visibilité à l'ouverture de la tuile Mobile (0 : tant qu'elle est ouverte) |
+
+Sans `.env`, ce sont les valeurs par défaut. `make` refuse une valeur
+invalide en disant laquelle. `.env` reste hors du dépôt (`.gitignore`). Sur
+l'iPod, les valeurs sont dans `/etc/nanopen.env`.
+
 ### Le correctif de la puce Bluetooth (une seule fois)
 
 Sans lui la puce s'allume mais sa radio n'émet ni ne reçoit. On le lit dans la
@@ -224,6 +245,7 @@ iTunes/Finder.
 | `linux/bt/bt`, `linux/bt/bt.mk` | deux archives au lieu d'une : `bt on` ne lance plus bluealsa ; `bt audio on/off` ajoute ou retire le son. `pair` et `connect` n'envoient le son au casque que s'il est allumé |
 | `linux/initramfs/settings.c` | le bouton Sound dans la carte Bluetooth |
 | `linux/bt/btserial.c`, `linux/perso/scripts/bt-phone`, tuile Mobile | le port série pour un téléphone : un agent d'association qui accepte tout, le service SPP sur le canal RFCOMM 1, le texte dans les deux sens. Le même programme fait `btscan` (une seule copie de libdbus) |
+| `linux/.env.example`, `linux/Makefile` | le nom, le PIN et la visibilité dans `.env`, copiés en `/etc/nanopen.env` sur l'iPod ; `bt on` donne le nom à l'adaptateur |
 | `linux/kernel/nano7.config` | `CONFIG_BT_RFCOMM=y` (sockets seulement, sans `/dev/rfcomm`) : +20 Ko pour `linux.bin` |
 | `linux/perso/home.c` | sans les tuiles Musique et Chat : Shell, Réglages, Test BT, Lien PC, Télécom. tiennent sur une page |
 | `linux/Makefile` | un seul `linux.bin` (`build/linux.bin`) au lieu du bundle de base plus la couche perso |

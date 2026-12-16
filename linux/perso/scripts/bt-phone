@@ -1,10 +1,15 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0
 # bt-phone: the home screen's "Mobile" tile. Turns Bluetooth on if it is
-# off, makes the iPod visible for 3 minutes, then runs btserial (bt/btserial.c):
-# a Bluetooth serial port (RFCOMM) for a "Bluetooth serial terminal" app on
+# off, makes the iPod visible, then runs btserial (bt/btserial.c): a
+# Bluetooth serial port (RFCOMM) for a "Bluetooth serial terminal" app on
 # a phone. What the phone sends is shown; a line typed on term's keyboard
 # goes to the phone. No accents: term shows one character per byte.
+# The name, the PIN and how long the iPod stays visible come from .env
+# (/etc/nanopen.env on the iPod).
+NANOPEN_BT_NAME="iPod nano" NANOPEN_BT_PIN=0000 NANOPEN_BT_VISIBLE=180
+[ -r /etc/nanopen.env ] && . /etc/nanopen.env
+export NANOPEN_BT_PIN NANOPEN_BT_VISIBLE
 if ! command -v bt >/dev/null; then
 	echo "Ce linux.bin n'a pas les programmes Bluetooth."
 	exit 1
@@ -18,11 +23,17 @@ case "$(bt status)" in
 		exit 1
 	fi ;;
 esac
+if [ "$NANOPEN_BT_VISIBLE" = 0 ]; then
+	vis="tant que cette tuile est ouverte"
+else
+	vis="$NANOPEN_BT_VISIBLE s"
+fi
 echo "Sur le telephone :"
-echo " 1. Bluetooth : associer \"iPod nano\" (visible 3 min)."
+echo " 1. Bluetooth : associer \"$NANOPEN_BT_NAME\""
+echo "    (visible $vis ; code s'il en demande un : $NANOPEN_BT_PIN)."
 echo " 2. Une appli terminal Bluetooth (port serie,"
-echo "    SPP) : se connecter a \"iPod nano\"."
+echo "    SPP) : se connecter a \"$NANOPEN_BT_NAME\"."
 echo "Une ligne tapee ici part vers le telephone ;"
 echo "ce qu'il envoie s'affiche ici."
 killall btserial 2>/dev/null
-exec btserial 180
+exec btserial "$NANOPEN_BT_VISIBLE"

@@ -2,19 +2,21 @@
 /*
  * btserial: a Bluetooth serial port (RFCOMM, the Serial Port Profile) on
  * this iPod, for a phone. A "Bluetooth serial terminal" app on the phone
- * pairs with "iPod nano", connects to it, and then lines of text go both
+ * pairs with the iPod (NANOPEN_BT_NAME of .env), connects to it, and then lines of text go both
  * ways: what the phone sends is printed, each line read from the input goes
  * to the phone. The home screen's "Telephone" tile runs it in term
  * (perso/scripts/bt-phone). "bt on" first.
  *
- *   btserial [SECONDS]   visible to a search for SECONDS (default 180; 0:
+ *   btserial [SECONDS]   visible to a search for SECONDS (default
+ *                        $NANOPEN_BT_VISIBLE, else 180; 0:
  *                        as long as btserial runs); a phone already paired
  *                        can connect as long as btserial runs
  *
  * How: bluetoothd does the radio side. btserial registers with it, on one
  * D-Bus connection held for its whole life:
  *   - a pairing agent that says yes to every request ("Just Works": no code
- *     to compare; a phone that asks for a PIN gets 0000),
+ *     to compare; a phone that asks for a PIN gets $NANOPEN_BT_PIN, else
+ *     0000: .env, passed on by bt-phone),
  *   - the Serial Port service (UUID 0x1101) on RFCOMM channel 1:
  *     bluetoothd announces it (SDP), waits on the channel, and hands each
  *     connection's socket to btserial (Profile1.NewConnection).
@@ -217,11 +219,14 @@ static DBusHandlerResult agent(DBusConnection *c, DBusMessage *msg, void *data)
 		return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
 	dbus_message_get_args(msg, NULL, DBUS_TYPE_OBJECT_PATH, &dev, DBUS_TYPE_INVALID);
 	if (dbus_message_is_method_call(msg, "org.bluez.Agent1", "RequestPinCode")) {
-		const char *pin = "0000";
+		const char *pin = getenv("NANOPEN_BT_PIN");
+
+		if (!pin || !*pin)
+			pin = "0000";
 
 		r = dbus_message_new_method_return(msg);
 		dbus_message_append_args(r, DBUS_TYPE_STRING, &pin, DBUS_TYPE_INVALID);
-		fprintf(stderr, "btserial: %s asks for a PIN: 0000\n", addr_of(dev));
+		fprintf(stderr, "btserial: %s asks for a PIN: %s\n", addr_of(dev), pin);
 	} else if (dbus_message_is_method_call(msg, "org.bluez.Agent1", "RequestPasskey")) {
 		dbus_uint32_t k = 0;
 
@@ -332,7 +337,9 @@ int main(int argc, char **argv)
 {
 	static const DBusObjectPathVTable agent_vt = { .message_function = agent };
 	static const DBusObjectPathVTable profile_vt = { .message_function = profile };
-	unsigned secs = argc > 1 ? (unsigned)strtoul(argv[1], NULL, 10) : 180;
+	const char *vis = getenv("NANOPEN_BT_VISIBLE");
+	unsigned secs = argc > 1 ? (unsigned)strtoul(argv[1], NULL, 10)
+			: vis && *vis ? (unsigned)strtoul(vis, NULL, 10) : 180;
 	int input_open = 1, dfd = -1;
 	DBusError e;
 	const char *me = strrchr(argv[0], '/');

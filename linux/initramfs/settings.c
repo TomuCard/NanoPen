@@ -3,10 +3,13 @@
  * settings: the Settings tile. Two settings, both off at every start:
  *   - the USB serial console (usbserial on/off), its status line is
  *     "usbserial status", read again every second;
- *   - Bluetooth headphones ("bt"): the switch turns it on or off, Scan
- *     looks for devices for 8 s, a tap on a found device pairs with it and
- *     connects (or connects / disconnects a paired one). Up to three devices
- *     are listed, connected and paired ones first.
+ *   - Bluetooth ("bt"): the switch turns it on or off (NanoPen: it is
+ *     already on after start-up when the chip's patch is on the iPod),
+ *     Sound adds the headphone sound ("bt audio on/off", its programs are
+ *     only unpacked into RAM while it is on), Scan looks for devices for
+ *     8 s, a tap on a found device pairs with it and connects (or
+ *     connects / disconnects a paired one). Up to three devices are
+ *     listed, connected and paired ones first.
  * Home goes back.
  */
 #include <errno.h>
@@ -84,8 +87,10 @@ static int usbserial(const char *arg, char *out, size_t n)
 
 /* ---- Bluetooth ---- */
 #define BT_SW_Y 108
-#define SCAN_X 244
-#define SCAN_W 80
+#define SCAN_X 252
+#define SCAN_W 72
+#define SND_X  172
+#define SND_W  72
 #define ROW_Y 150
 #define ROW_H 22
 #define ROWS 3
@@ -96,11 +101,16 @@ struct btdev {
 };
 static struct btdev devs[ROWS];
 static int ndevs;
-static char bt_status[96] = "", bt_note[96] = "";
+static char bt_status[96] = "", bt_note[96] = "", bt_audio[32] = "";
 
 static int bt_is_on(void)
 {
 	return !strncmp(bt_status, "bt: on", 6);
+}
+
+static int bt_audio_on(void)
+{
+	return !strcmp(bt_audio, "bt: sound on");
 }
 
 static void bt_devices(void)
@@ -136,6 +146,10 @@ static void bt_devices(void)
 static void bt_refresh(void)
 {
 	run("bt", "status", bt_status, sizeof(bt_status));
+	if (bt_is_on())
+		run("bt", "audio", bt_audio, sizeof(bt_audio));
+	else
+		bt_audio[0] = 0;
 	bt_devices();
 }
 
@@ -176,9 +190,13 @@ static void draw(int busy)
 	/* Bluetooth headphones */
 	ui_round(8, 102, VW - 16, 120, 10, C_CARD);
 	ui_text(20, 110, "Bluetooth", 2, C_TEXT, 0);
-	ui_text(20, 132, busy == 2 ? "working..." : bs, 1, bon ? C_ON : C_DIM, SCAN_X - 28);
+	ui_text(20, 132, busy == 2 ? "working..." : bs, 1, bon ? C_ON : C_DIM, (bon ? SND_X : SCAN_X) - 28);
 	sw(SW_X, BT_SW_Y, bon, busy == 2);
 	if (bon) {
+		int aon = bt_audio_on();
+
+		ui_round(SND_X, BT_SW_Y, SND_W, SW_H, 8, busy == 2 ? C_DIM : (aon ? C_ON : C_OFF));
+		ui_text_c(SND_X + SND_W / 2, BT_SW_Y + 14, aon ? "Sound on" : "Sound", 1, C_TEXT);
 		ui_round(SCAN_X, BT_SW_Y, SCAN_W, SW_H, 8, busy == 2 ? C_DIM : C_OFF);
 		ui_text_c(SCAN_X + SCAN_W / 2, BT_SW_Y + 14, "Scan", 1, C_TEXT);
 		for (int i = 0; i < ndevs; i++) {
@@ -193,12 +211,13 @@ static void draw(int busy)
 			ui_text(VW - 24 - ui_text_w(act, 1), y + 7, act, 1, devs[i].connected ? C_ON : C_NOTE, 0);
 		}
 		if (!ndevs)
-			ui_text(24, ROW_Y + 7, "Tap Scan, with the headphones in pairing mode.", 1, C_DIM, 0);
+			ui_text(24, ROW_Y + 7, aon ? "Tap Scan, with the headphones in pairing mode."
+						 : "Sound: only for headphones (more memory).", 1, C_DIM, 0);
 	} else {
-		ui_text(20, 150, "Headphones: Music and play use them", 1, C_DIM, 392);
-		ui_text(20, 162, "while connected. Same -20 dB volume ceiling.", 1, C_DIM, 392);
-		ui_text(20, 174, "Pairings are kept in RAM only (gone at restart).", 1, C_DIM, 392);
-		ui_text(20, 186, "Untested on a real iPod.", 1, C_DIM, 300);
+		ui_text(20, 150, "Off. Links to a PC need it on.", 1, C_DIM, 392);
+		ui_text(20, 162, "Sound for headphones: the Sound button,", 1, C_DIM, 392);
+		ui_text(20, 174, "once it is on. Untested on a real iPod.", 1, C_DIM, 392);
+		ui_text(20, 186, "Pairings are kept in RAM only (gone at restart).", 1, C_DIM, 392);
 	}
 	if (bt_note[0] || note[0]) {
 		const char *n = bt_note[0] ? bt_note : note;
@@ -213,7 +232,7 @@ static void draw(int busy)
 }
 
 /* what a tap at x, y hits: 0 nothing, 1 USB switch, 2 Bluetooth switch,
- * 3 Scan, 4.. device rows */
+ * 3 Scan, 4.. device rows, 20 Sound */
 static int hit(int x, int y)
 {
 	if (x >= SW_X - 16 && x < SW_X + SW_W + 16 && y >= SW_Y - 12 && y < SW_Y + SW_H + 14)
@@ -224,6 +243,8 @@ static int hit(int x, int y)
 		return 0;
 	if (x >= SCAN_X && x < SCAN_X + SCAN_W && y >= BT_SW_Y - 4 && y < BT_SW_Y + SW_H + 4)
 		return 3;
+	if (x >= SND_X && x < SND_X + SND_W && y >= BT_SW_Y - 4 && y < BT_SW_Y + SW_H + 4)
+		return 20;
 	for (int i = 0; i < ndevs; i++) {
 		int ry = ROW_Y + i * (ROW_H + 1);
 
@@ -242,6 +263,8 @@ static void bt_action(int what)
 		run("bt", bt_is_on() ? "off" : "on", bt_note, sizeof(bt_note));
 	} else if (what == 3) {
 		run("bt", "scan 8", bt_note, sizeof(bt_note));
+	} else if (what == 20) {
+		run("bt", bt_audio_on() ? "audio off" : "audio on", bt_note, sizeof(bt_note));
 	} else {
 		struct btdev *d = &devs[what - 4];
 

@@ -34,9 +34,10 @@ Sommaire : [état](#état) · [ce qu'il faut](#0-ce-quil-faut) ·
 |---|---|
 | Linux, l'accueil et le Bluetooth lancés à la main | ✅ vérifié sur un vrai iPod le 8 décembre 2026 (dans OSoniPodNano-perso) |
 | `nanoapps/` réduit : `./start build`, le résident et le paquet des deux apps | ✅ compilent (16 décembre 2026) |
-| `linux/` réduit | ⏳ pas encore compilé en entier (les sites de téléchargement du noyau n'étaient pas joignables d'ici) |
+| `linux/` réduit | ✅ compile en entier : `build/linux.bin` fait 4,2 Mo (4,7 Mo pour celui d'OSoniPodNano-perso) |
 | Démarrage automatique de Linux | 🔧 code écrit, **pas encore essayé sur l'iPod** |
-| Bluetooth allumé au démarrage | 🔧 code écrit, **pas encore essayé sur l'iPod** |
+| Bluetooth allumé au démarrage, sans le son | 🔧 code écrit, **pas encore essayé sur l'iPod** |
+| Bouton « Sound » dans Réglages pour le son vers un casque | 🔧 code écrit, **pas encore essayé sur l'iPod** |
 
 ## 0. Ce qu'il faut
 
@@ -105,12 +106,30 @@ contient alors `linux.bin` et `bcm2076b1_patchram.hcd`.
 ### Le test à la main
 
 Sur l'iPod : icône **Linux** → l'accueil Linux. Le Bluetooth s'allume tout seul
-en arrière-plan (moins d'une minute). Tuile **Test BT** : elle doit finir par
+en arrière-plan (moins d'une minute), **sans le son** : de quoi faire passer
+des messages et des données vers un PC, rien de plus. Tuile **Test BT** : elle doit finir par
 `=> EN MARCHE` et trouver des appareils. Home tenu 2 secondes ramène à l'iPod.
 
 **N'arme le démarrage automatique que si tout ça marche** : un démarrage
 automatique qui plante, c'est un iPod qui redémarre en boucle (avec une sortie,
 voir plus bas).
+
+### Le son vers un casque, seulement si tu en as besoin
+
+Tuile **Réglages**, carte Bluetooth : le bouton **Sound**. Il décompresse les
+programmes du son (bluealsa) et les lance ; un second appui les arrête et rend
+la mémoire. Dans le Shell : `bt audio on`, `bt audio off`, `bt audio`.
+Rien n'est conservé d'un démarrage à l'autre : pour l'avoir dès l'allumage,
+compile avec `make PERSO_ARGS=btaudio`.
+
+| Bluetooth | Programmes décompressés en mémoire vive |
+|---|---|
+| éteint | 0 (les deux archives restent dans `linux.bin` : 0,9 + 1,2 Mo) |
+| allumé, sans le son (au démarrage) | 3,8 Mo : dbus-daemon, dbus-send, bluetoothd, btaddr, btscan |
+| allumé, avec le son | 7,6 Mo : en plus bluealsa, bluealsa-cli, btpcm |
+
+La mémoire que prennent ces programmes en tournant s'ajoute et n'a pas encore
+été mesurée.
 
 ## 3. Armer le démarrage automatique
 
@@ -166,6 +185,7 @@ Depuis le PC, iPod monté avec `./start remount` :
 | le démarrage automatique | supprime `iOS/.autoboot` (ou tiens un bouton au démarrage avec `b=1`) |
 | Linux | supprime `iOS/linux.bin` et `iOS/bcm2076b1_patchram.hcd` |
 | le Bluetooth au démarrage | recompile avec `make PERSO_ARGS=nobt`, puis `make copy` |
+| le son | bouton Sound de Réglages, ou `bt audio off` |
 | l'app iOS de NanoPen | réinstalle celle de NanoApps depuis son dépôt d'origine (`./start install ios`) |
 
 Si l'iPod ne démarre plus du tout sur son système (jamais arrivé à ce jour) :
@@ -178,7 +198,9 @@ iTunes/Finder.
 |---|---|
 | `nanoapps/apps/ios/ios.c` | l'app iOS de Shimku/NanoApps (`claude/os-tiles`, `e52fae7`), qui sait démarrer Linux, à la place de celle de nfzerox. En plus : `linux.bin` dans `iOS/.autoboot` démarre Linux à l'allumage, par le même chemin et les mêmes vérifications que sa ligne « Linux » (`payload_entry`). Si Linux ne peut pas démarrer, l'iPod finit de démarrer normalement. |
 | `nanoapps/apps/linux/` | la tuile Linux : le même `ios.c`, compilé avec `BOOT_TARGET="linux"` |
-| `linux/initramfs/init` | `bt on` en arrière-plan au démarrage, seulement si le correctif est sur l'iPod et sans `nobt` sur la ligne de commande du noyau |
+| `linux/initramfs/init` | `bt on` en arrière-plan au démarrage, seulement si le correctif est sur l'iPod et sans `nobt` sur la ligne de commande du noyau ; `btaudio` y ajoute le son |
+| `linux/bt/bt`, `linux/bt/bt.mk` | deux archives au lieu d'une : `bt on` ne lance plus bluealsa ; `bt audio on/off` ajoute ou retire le son. `pair` et `connect` n'envoient le son au casque que s'il est allumé |
+| `linux/initramfs/settings.c` | le bouton Sound dans la carte Bluetooth |
 | `linux/perso/home.c` | sans les tuiles Musique et Chat : Shell, Réglages, Test BT, Lien PC, Télécom. tiennent sur une page |
 | `linux/Makefile` | un seul `linux.bin` (`build/linux.bin`) au lieu du bundle de base plus la couche perso |
 | `linux/initramfs/files.list`, `linux/bt/bt.mk` | sans les programmes enlevés ni leurs tests |
@@ -191,8 +213,11 @@ d'identifiant `hb.ios`. C'est donc elle qui doit savoir démarrer Linux.
 
 - **Rien n'est conservé** : Linux tourne en mémoire vive et ne peut pas écrire
   sur l'iPod. Ce qui doit durer part vers le PC en Bluetooth.
-- **Mémoire** : le Bluetooth allumé prend environ 7,6 Mo de plus (les
-  programmes BlueZ décompressés dans `/tmp`), sur 62 Mo.
+- **Mémoire** : le Bluetooth allumé prend 3,8 Mo de programmes décompressés
+  dans `/tmp`, 7,6 Mo avec le son, sur 62 Mo.
+- **Téléphone** : le lien de données marche avec un PC sous Linux. Un
+  téléphone ne sait pas ouvrir ce genre de canal (L2CAP) : il lui faudrait un
+  port série Bluetooth (RFCOMM), pas encore compilé dans le noyau.
 - **Bluetooth** : classique et L2CAP seulement (pas de LE, de RFCOMM, de
   clavier/souris), l'iPod attend et c'est le PC (Linux) qui appelle, 0,5 Ko/s
   du PC vers l'iPod. Casque Bluetooth **pas essayé**.

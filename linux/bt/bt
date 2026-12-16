@@ -1,14 +1,21 @@
 #!/bin/sh
-# bt: Bluetooth headphones (Settings tile, or by hand). Off at every start.
+# bt: Bluetooth (Settings tile, or by hand). NanoPen: initramfs/init runs
+# "bt on" at start-up when the chip's patch is on the iPod.
 #
 #   bt on            chip on (firmware from an iOS image, read-only), then
-#                    D-Bus, bluetoothd and bluealsa
+#                    D-Bus and bluetoothd: enough for L2CAP links to a PC,
+#                    scans and pairing. No sound.
+#   bt audio on      the sound for headphones on top: unpacks bluealsa,
+#                    bluealsa-cli and btpcm (their own archive) and starts
+#                    bluealsa. "bt audio off" stops it and gives the
+#                    memory back; "bt audio" says on or off.
 #   bt off           everything off, chip held in reset
 #   bt status        one line
 #   bt scan [S]      looks for devices for S seconds (default 8)
 #   bt devices       ADDRESS|name|paired|connected, one per line
 #   bt pair ADDR     pairs (headphones: PIN 0000 is tried by bluetoothd),
-#                    trusts and connects; the sound then goes there
+#                    trusts and connects; with "bt audio on", the sound
+#                    then goes there
 #   bt connect ADDR / bt disconnect [ADDR]
 #
 # Pairing keys live in /var/lib/bluetooth, in RAM: gone at restart. Nothing
@@ -28,8 +35,11 @@ PLAIN=bcm2076b1_patchram.hcd
 # volume cannot hold one with the patch file.
 IOSDIR=${BT_IOS_DIR:-/mnt/ipod/iOS}
 RUN=/tmp/bt
-# the programs: unpacked into RAM at "bt on", deleted at "bt off"
+# the programs: unpacked into RAM at "bt on" (and "bt audio on"), deleted
+# at "bt off" (and "bt audio off")
 PACK=/usr/share/bt/bt.tar.xz
+APACK=/usr/share/bt/bt-audio.tar.xz
+AUDIO_PROGS="bluealsa bluealsa-cli btpcm"
 BIN=$RUN/bin
 export PATH=$BIN:$PATH
 HCI=/org/bluez/hci0
@@ -127,12 +137,48 @@ unpack() {
     busybox xzcat $PACK | busybox tar -xf - -C $BIN && [ -x $BIN/bluetoothd ]
 }
 
+audio_on() { [ -f $RUN/audio ]; }
+
+audio_start() {
+    need_on
+    if audio_on; then
+        say "sound already on"
+        return 0
+    fi
+    busybox xzcat $APACK | busybox tar -xf - -C $BIN && [ -x $BIN/bluealsa ] || {
+        audio_stop >/dev/null; say "could not unpack the sound programs (memory?)"; return 1; }
+    setsid bluealsa -p a2dp-source --a2dp-force-audio-cd >/dev/null 2>&1 &
+    touch $RUN/audio
+    # headphones already connected: route the sound to them now
+    [ -n "$(devices | awk -F'|' '$4 == "connected"')" ] && start_route >/dev/null
+    say "sound on"
+}
+
+audio_stop() {
+    stop_route
+    killall bluealsa 2>/dev/null
+    sleep 0.3
+    killall -9 bluealsa 2>/dev/null
+    for p in $AUDIO_PROGS; do rm -f $BIN/$p; done
+    rm -f $RUN/audio
+    say "sound off"
+}
+
+# the sound route after a connection, only when the sound is on
+route_if_audio() {
+    if audio_on; then
+        start_route && say "$1"
+    else
+        say "$1 (sound off: bt audio on)"
+    fi
+}
+
 off() {
     stop_daemons
     [ -w $EN ] && echo 0 > $EN 2>/dev/null
     fw_release
     rm -rf $BIN
-    rm -f $RUN/on
+    rm -f $RUN/on $RUN/audio
     say "off"
 }
 
@@ -168,7 +214,6 @@ on() {
         return 1
     fi
     fw_release      # the chip has its patch by now (or none)
-    setsid bluealsa -p a2dp-source --a2dp-force-audio-cd >/dev/null 2>&1 &
     # bluetoothd powers it (AutoEnable); pairable for headphones that ask
     wait_for 10 powered || prop $HCI org.bluez.Adapter1 Powered boolean:true ||
         say "could not power the adapter"
@@ -229,14 +274,16 @@ status() {
         return
     fi
     c=$(devices | awk -F'|' '$4 == "connected" { print ($2 != "" ? $2 : $1); exit }')
-    if [ -n "$c" ]; then
+    if ! audio_on; then
+        if [ -n "$c" ]; then say "on, connected to $c"; else say "on"; fi
+    elif [ -n "$c" ]; then
         if [ -s $RUN/route ]; then
             say "on, playing to $c"
         else
             say "on, connected to $c (no sound route)"
         fi
     else
-        say "on, no headphones connected"
+        say "on, sound on, no headphones"
     fi
 }
 
@@ -253,6 +300,13 @@ scan)
     devices
     say "scan done ($(devices | wc -l) found)" ;;
 devices) need_on; devices ;;
+audio)
+    case "$2" in
+    on) audio_start ;;
+    off) need_on; audio_stop ;;
+    "") if running && audio_on; then say "sound on"; else say "sound off"; fi ;;
+    *) echo "usage: bt audio [on|off]"; exit 2 ;;
+    esac ;;
 pair)
     need_on
     [ -n "$2" ] || { echo "usage: bt pair ADDRESS"; exit 2; }
@@ -268,7 +322,7 @@ pair)
         say "paired with $2; connecting failed: $(echo "$out" | tail -1)"
         exit 1
     fi
-    start_route && say "paired and connected: $2" ;;
+    route_if_audio "paired and connected: $2" ;;
 connect)
     need_on
     [ -n "$2" ] || { echo "usage: bt connect ADDRESS"; exit 2; }
@@ -277,7 +331,7 @@ connect)
         say "connecting to $2 failed: $(echo "$out" | tail -1)"
         exit 1
     fi
-    start_route && say "connected: $2" ;;
+    route_if_audio "connected: $2" ;;
 disconnect)
     need_on
     stop_route
@@ -285,5 +339,5 @@ disconnect)
         dsend org.bluez "$(devpath "$a")" org.bluez.Device1.Disconnect >/dev/null 2>&1
     done
     say "disconnected" ;;
-*) echo "usage: bt on|off|status|scan [S]|devices|pair ADDR|connect ADDR|disconnect [ADDR]"; exit 2 ;;
+*) echo "usage: bt on|off|status|audio [on|off]|scan [S]|devices|pair ADDR|connect ADDR|disconnect [ADDR]"; exit 2 ;;
 esac

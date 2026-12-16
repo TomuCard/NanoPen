@@ -51,6 +51,9 @@ static const struct tile tiles[] = {
 	/* perso/scripts/bt-link: lines of text each way with perso/pc/btlink.py */
 	{ "Lien PC", "messages", 0xf0, 0xff1a7f37u,
 	  { "term", "sh", "-c", "bt-link; printf '\\nPlay ou Home : retour\\n'; read x", NULL } },
+	/* perso/scripts/bt-phone: a Bluetooth serial port for a terminal app on a phone */
+	{ "Mobile", "téléphone", 0x12, 0xff8250dfu,
+	  { "term", "sh", "-c", "bt-phone; printf '\\nPlay ou Home : retour\\n'; read x", NULL } },
 	/* buttons that perso/pc/telecommande.py sends, to start things on a computer */
 	{ "Télécom.", "boutons du PC", 0x0a, 0xffbf3989u, { "/apps/telecommande", NULL } },
 };

@@ -1,0 +1,509 @@
+# Développer une app
+
+Ce guide suffit pour écrire une app, l'essayer dans l'émulateur et la mettre
+sur l'iPod. Pour une app qui parle en Bluetooth, lis ensuite
+[BLUETOOTH.md](BLUETOOTH.md). Les limites sont regroupées dans
+[LIMITES.md](LIMITES.md).
+
+Sommaire : [comment ça tourne](#1-comment-ça-tourne) ·
+[première app](#2-première-app-en-cinq-minutes) ·
+[le squelette](#3-le-squelette-dune-app) · [l'écran](#4-lécran) ·
+[le tactile et les boutons](#5-le-tactile-et-les-boutons) ·
+[la tuile](#6-la-tuile) · [scripts et outils](#7-scripts-et-outils-sans-écran) ·
+[ce qu'une app peut utiliser](#8-ce-quune-app-peut-utiliser) ·
+[compiler](#9-compiler) · [émulateur](#10-essayer-dans-lémulateur) ·
+[vrai iPod](#11-essayer-sur-le-vrai-ipod) · [tests](#12-écrire-un-test) ·
+[règles du dépôt](#13-règles-du-dépôt) · [avant de copier](#14-avant-de-copier-sur-lipod)
+
+## 1. Comment ça tourne
+
+```
+iPod (son système d'origine + NanoApps)
+ └─ tuile « Linux » : charge iOS/linux.bin en mémoire et lui passe la main
+     └─ Linux 6.18, tout en mémoire vive (rien n'est installé sur l'iPod)
+         └─ /init                       initramfs/init
+             ├─ un shell sur la console série
+             └─ /bin/launcher           = perso/home.c, l'écran d'accueil
+                 └─ une tape sur une tuile : fork + exec du programme
+                    quand il se termine, l'accueil revient
+```
+
+- `linux.bin` (4,7 Mo) contient le noyau **et** tous les programmes (un
+  « initramfs » dans le noyau). Changer une app, c'est refaire ce fichier.
+- Une app est un processus Linux ordinaire, écrit en **C**, lié
+  **statiquement** avec musl. Elle dessine dans `/dev/fb0` et lit le tactile et
+  les boutons dans `/dev/input/event*`. `initramfs/ui.h` fait ce travail.
+- Il n'y a pas de bibliothèque graphique, pas de gestionnaire de fenêtres :
+  une seule app a l'écran à la fois, en entier.
+- Linux a 62 Mo de mémoire. L'accueil affiche ce qui reste (42 Mo libres au
+  démarrage dans l'émulateur).
+- Rien n'est conservé d'un démarrage à l'autre : Linux ne sait pas écrire sur
+  l'iPod (voir [§8](#8-ce-quune-app-peut-utiliser)).
+
+Les trois dossiers où tu poses un fichier, sans rien déclarer ailleurs :
+
+| Tu poses | Ça devient | Pour |
+|---|---|---|
+| `perso/apps/NOM.c` | `/apps/NOM` | une app avec l'écran |
+| `perso/tools/NOM.c` | `/bin/NOM` | un programme sans écran, pour le shell |
+| `perso/scripts/NOM` | `/bin/NOM` | un script shell |
+
+`perso/template/bonjour.c` est le modèle à copier pour une nouvelle app. Il
+est compilé à chaque `make perso`, pour être sûr qu'il compile encore, mais il
+n'est **pas** dans `linux.bin` et n'a pas de tuile.
+
+## 2. Première app en cinq minutes
+
+Cette recette a été déroulée telle quelle (8 décembre 2026) : l'app s'ouvre
+dans l'émulateur, compte les appuis et revient à l'accueil avec Home.
+
+1. Copie le modèle et renomme-le :
+
+   ```sh
+   cp perso/template/bonjour.c perso/apps/essai.c
+   sed -i 's/bonjour/essai/g; s/Bonjour/Essai/g' perso/apps/essai.c
+   ```
+
+   Le commentaire en tête du fichier décrit le modèle : remplace-le par ce
+   que fait ton app.
+
+2. Ajoute sa tuile à la fin du tableau `tiles[]` de `perso/home.c` :
+
+   ```c
+   	{ "Essai", "ma 1re app", 0x03, 0xff9a6700u, { "/apps/essai", NULL } },
+   ```
+
+3. Compile (11 secondes une fois la première compilation faite) :
+
+   ```sh
+   make perso
+   ```
+
+4. Regarde-la tourner ([§10](#10-essayer-dans-lémulateur)) :
+
+   ```sh
+   make perso-run EMU_ARGS="-vnc 127.0.0.1:5"
+   ```
+
+   puis ouvre un visionneur VNC sur `127.0.0.1:5905`. La tuile est sur la
+   page 2 (flèche haut du clavier = Volume +).
+
+5. Mets-la sur l'iPod : [INSTALLATION.md](INSTALLATION.md#5-copier-linux-sur-lipod).
+
+## 3. Le squelette d'une app
+
+`perso/template/bonjour.c` (une centaine de lignes) est le modèle complet :
+un titre, un bouton qui compte les appuis, le nom du dernier bouton pressé.
+
+<img src="img/bonjour.png" width="400" alt="L'app modèle Bonjour">
+
+Voici son ossature ; ce bloc compile tel quel si tu le poses dans
+`perso/apps/` :
+
+```c
+// SPDX-License-Identifier: GPL-2.0
+#include <poll.h>
+
+#include "ui.h"
+
+static int taps;
+
+static void draw(void)
+{
+	char line[32];
+
+	ui_rect(0, 0, VW, VH, 0xff0d1117u);               /* le fond */
+	ui_text_c(VW / 2, 60, "Touche l'écran", 2, 0xffe6edf3u);
+	snprintf(line, sizeof(line), "%d", taps);
+	ui_text_c(VW / 2, 120, line, 4, 0xffffffffu);
+	ui_flush();                                        /* à l'écran, d'un coup */
+}
+
+int main(void)
+{
+	struct ui_touch t = { 0 };
+	int ts, keys, tty;
+
+	if (ui_open() < 0 || (ts = ui_input("touch")) < 0) {
+		fprintf(stderr, "essai: no screen or touch\n");
+		return 1;
+	}
+	keys = ui_input("buttons");
+	/* la console texte de Linux ne dessine plus par-dessus */
+	tty = open("/dev/tty1", O_RDWR | O_CLOEXEC);
+	if (tty >= 0)
+		ioctl(tty, KDSETMODE, KD_GRAPHICS);
+	printf("essai: ready\n");                          /* pour les tests */
+	fflush(stdout);
+	for (;;) {
+		struct pollfd p[2] = { { ts, POLLIN, 0 }, { keys, POLLIN, 0 } };
+		struct input_event e;
+
+		draw();
+		poll(p, 2, -1);                            /* dort jusqu'à un événement */
+		while (read(keys, &e, sizeof(e)) == sizeof(e))
+			if (e.type == EV_KEY && e.value == 1 && e.code == KEY_HOME)
+				return 0;                  /* Home : retour à l'accueil */
+		while (read(ts, &e, sizeof(e)) == sizeof(e)) {
+			if (!ui_touch_event(&t, &e))
+				continue;
+			if (!t.down && t.was)              /* le doigt se lève en (t.x, t.y) */
+				taps++;
+			t.was = t.down;
+		}
+	}
+}
+```
+
+Ce qu'il faut retenir :
+
+- **Tout redessiner, puis `ui_flush()`.** Les fonctions `ui_*` dessinent dans
+  une copie en mémoire ; `ui_flush()` l'envoie à l'écran en une fois, donc sans
+  scintillement. Redessiner les 432 × 240 points à chaque événement est assez
+  rapide.
+- **Dormir dans `poll()`.** Ne boucle jamais sans attendre : l'iPod chauffe et
+  la batterie fond. Pour une animation ou une horloge, donne un délai à
+  `poll()` (en millisecondes) au lieu de `-1`, et sers-toi de `ui_ms()`.
+- **Home doit quitter.** C'est à l'app de le faire (`return 0`). Si elle ne
+  le fait pas, il reste l'appui d'une seconde sur Power, que l'accueil gère
+  lui-même ([§5](#5-le-tactile-et-les-boutons)).
+- **`printf("nom: ...")` + `fflush(stdout)`** à chaque moment utile : c'est ce
+  que les tests attendent ([§12](#12-écrire-un-test)), et c'est ton journal
+  dans l'émulateur.
+
+## 4. L'écran
+
+L'iPod se tient **couché, bouton Home à droite**. Dans ce sens l'écran fait
+**432 points de large (`VW`) sur 240 de haut (`VH`)**, `x` vers la droite, `y`
+vers le bas, origine en haut à gauche. L'écran physique est en portrait
+(240 × 432) ; `ui.h` fait la rotation.
+
+| Fonction | Rôle |
+|---|---|
+| `ui_open()` | ouvre l'écran ; `0`, ou `-1` s'il n'y en a pas |
+| `ui_flush()` | envoie le dessin à l'écran |
+| `ui_px(x, y, c)` | un point (ignoré hors de l'écran) |
+| `ui_rect(x, y, w, h, c)` | un rectangle plein |
+| `ui_round(x, y, w, h, r, c)` | un rectangle plein aux coins arrondis de rayon `r` |
+| `ui_text(x, y, s, sc, c, max_w)` | du texte à l'échelle `sc` ; coupé avec `..` s'il dépasse `max_w` points (`0` : jamais coupé) ; rend la largeur dessinée |
+| `ui_text_c(cx, y, s, sc, c)` | du texte centré sur `cx` |
+| `ui_text_w(s, sc)` | la largeur qu'aurait ce texte |
+| `ui_glyph(x, y, ch, sc, c)` | un seul caractère, par son code (table ci-dessous) |
+| `ui_ms()` | le temps écoulé en millisecondes (horloge qui ne recule jamais) |
+
+**Couleurs** : `0xAARRGGBB`, et **`AA` doit valoir `ff`**. Sur le vrai iPod un
+point dont l'alpha est `00` s'affiche noir. Exemple : `0xffd9480fu` est un
+orange.
+
+**Texte** : une seule police, 8 × 8 points, grossie par l'échelle `sc`.
+
+| Échelle | Hauteur | Caractères par ligne |
+|---|---|---|
+| 1 | 8 | 54 |
+| 2 | 16 | 27 |
+| 3 | 24 | 18 |
+| 4 | 32 | 13 |
+
+Les chaînes sont en UTF-8. Lettres accentuées affichées : `é è ê ë à á â ä å
+ç í ì î ï ñ ó ò ô ö ú ù û ü ÿ É Ç Ä Å Ö Ü Ñ ß æ Æ`, plus `« » °`. Tout autre
+caractère hors ASCII devient `?` : pas de `œ`, pas de `À È Ê`, pas
+d'apostrophe courbe `’` ni de `…` (écris `'` et `...`).
+
+**Icônes** : la police contient 256 dessins (code page 437). `ui_glyph()` les
+affiche par leur code, et c'est aussi ce code qu'on donne à une tuile. Le code
+se lit ligne puis colonne : le cœur est `0x03`, la note de musique `0x0e`.
+
+![Les 256 caractères de la police](img/glyphes.png)
+
+## 5. Le tactile et les boutons
+
+`ui_input("touch")` et `ui_input("buttons")` rendent chacun un descripteur de
+fichier non bloquant (`-1` si absent). On y lit des `struct input_event`.
+
+**Tactile** : un seul doigt. Passe chaque événement à `ui_touch_event(&t, &e)` ;
+quand elle rend `1`, `t.x` et `t.y` sont la position dans le repère de l'écran
+couché et `t.down` dit si le doigt touche. `t.was` est à toi : mets-le à jour
+(`t.was = t.down`) pour reconnaître les trois moments.
+
+| Condition | Moment |
+|---|---|
+| `t.down && !t.was` | le doigt se pose |
+| `t.down && t.was` | il glisse |
+| `!t.down && t.was` | il se lève |
+
+Convention des apps de ce dépôt : un bouton s'active **au lever du doigt, s'il
+est encore sur le bouton où il s'est posé** (voir `in_button()` dans
+`perso/template/bonjour.c`). Un glissement horizontal de plus de 48 points tourne la page
+(voir `perso/apps/telecommande.c`).
+
+`ui_drain(fd)` jette ce qui attend dans un descripteur : à appeler après une
+opération longue pendant laquelle l'utilisateur a pu toucher l'écran.
+
+**Boutons** : `e.type == EV_KEY`, `e.value` vaut `1` à l'appui et `0` au
+relâchement.
+
+| Bouton | `e.code` | Usage dans ce dépôt |
+|---|---|---|
+| Home | `KEY_HOME` | quitter l'app |
+| Marche/veille | `KEY_POWER` | libre en appui court ; **1 s : l'accueil ferme l'app** |
+| Lecture/pause | `KEY_PLAYPAUSE` | libre (« Entrée » dans le terminal) |
+| Volume + | `KEY_VOLUMEUP` | page suivante |
+| Volume − | `KEY_VOLUMEDOWN` | page précédente |
+
+Deux gestes ne sont pas à toi :
+
+- **Home tenu 2 secondes** redémarre l'iPod sur son système d'origine. C'est le
+  noyau qui le fait, quoi que fasse l'app. Réagis donc à l'*appui* sur Home, pas
+  à son relâchement.
+- **Power tenu 1 seconde** : l'accueil envoie `SIGTERM` à l'app, puis `SIGKILL`
+  1,5 seconde après si elle est encore là. Une app n'a rien à faire pour ça,
+  et c'est la porte de sortie quand elle est bloquée.
+
+## 6. La tuile
+
+Une ligne du tableau `tiles[]` de `perso/home.c` :
+
+```c
+	{ "Essai", "ma 1re app", 0x03, 0xff9a6700u, { "/apps/essai", NULL } },
+```
+
+| Champ | Contrainte |
+|---|---|
+| nom | **8 caractères au plus** (au-delà il est coupé) |
+| sous-titre | 16 caractères au plus |
+| icône | un code de la table du [§4](#4-lécran) |
+| couleur | `0xffRRGGBB` |
+| commande | le programme et ses arguments, 5 mots au plus, terminés par `NULL` |
+
+Les tuiles vont par pages de six (trois sur deux lignes), dans l'ordre du
+tableau ; une page de plus apparaît toute seule. On change de page en glissant
+le doigt ou avec Volume + / −.
+
+**Retirer une app** : supprime sa ligne de `tiles[]`, et son fichier
+`perso/apps/NOM.c` si c'est une app de ce dépôt. Pour un programme du projet
+d'origine, ajoute son nom à `PERSO_DROP` dans `perso/perso.mk` : il n'est plus
+mis dans `linux.bin`. C'est le cas de `paint` (dessin au doigt) et de `story`
+(petits contes générés), qui avaient leur tuile et ne sont plus dans ce
+bundle ; pour en remettre un, retire son nom de `PERSO_DROP` et rends-lui une
+tuile.
+
+**Tuile qui lance un script ou une commande** : passe par `term`, le terminal
+à l'écran avec son clavier.
+
+```c
+	{ "Infos", "du système", '?', 0xff57606au,
+	  { "term", "sh", "-c", "mon-script; printf '\\nPlay ou Home : retour\\n'; read x", NULL } },
+```
+
+Le `read x` final garde le résultat à l'écran jusqu'à ce qu'on appuie sur Play
+ou Home. `term` affiche 54 colonnes sur 11 lignes au-dessus du clavier (davantage
+clavier caché, d'un appui court sur Power), **un caractère par octet : pas
+d'accents** dans ce que le script affiche.
+
+## 7. Scripts et outils sans écran
+
+- `perso/scripts/NOM` : un script shell (BusyBox `sh`), qui devient `/bin/NOM`.
+  Exemples : `bt-test` et `bt-link`, les scripts des tuiles Test BT et Lien PC.
+  La première ligne est `#!/bin/sh`. Pas besoin de `chmod` : il est installé
+  exécutable.
+- `perso/tools/NOM.c` : un programme C sans écran, qui devient `/bin/NOM`.
+  Exemples : `btlink` et `btping`.
+
+Les commandes disponibles dans un script sont celles de BusyBox 1.37 (`sh`,
+`awk`, `sed`, `grep`, `dd`, `base64`, `sha256sum`, `devmem`, `ps`, `killall`…),
+plus les programmes du dépôt : `bt`, `play`, `vol`, `music`, `term`, `llm`,
+`usbserial`. Il n'y a ni Python ni aucun autre langage sur l'iPod.
+
+## 8. Ce qu'une app peut utiliser
+
+| Besoin | Ce qu'il y a |
+|---|---|
+| Fichiers de l'iPod | `/mnt/ipod`, le disque de l'iPod **en lecture seule** (musique, `iOS/`…). Absent dans l'émulateur. |
+| Fichiers temporaires | `/tmp`, en mémoire vive : perdu au redémarrage, et pris sur les 62 Mo. |
+| Garder des données | **Impossible.** Aucune écriture sur l'iPod n'est compilée dans le noyau. Ce qui doit durer part vers le PC en Bluetooth. |
+| Heure | `time()` et `date` donnent l'heure réelle en UTC : le noyau lit l'horloge de l'iPod au démarrage (vu dans l'émulateur ; pas contrôlé sur l'iPod). Pas de fuseau horaire. |
+| Bluetooth | des sockets L2CAP vers un PC : [BLUETOOTH.md](BLUETOOTH.md). |
+| Son | la prise casque seulement (pas de haut-parleur), plafonnée à −20 dB par le noyau. `play FICHIER` joue un WAV, un MP3 ou un M4A ; `play -t 440 1` un son de test. Depuis le C : `sound/nanosnd.h` (ajoute `-Isound` à `PERSO_CC` dans `perso/perso.mk`). **Pas essayé depuis une app de `perso/`.** |
+| Lancer une commande | `system()` et `popen()` marchent (`telecommande.c` lance `bt on` ainsi). |
+| Réseau | aucun : pas de Wi-Fi sur l'iPod, et l'USB ne sert qu'à la console série. |
+| Registres du matériel | `devmem ADRESSE` dans un shell (`/dev/mem` est dans ce bundle). À manier en sachant ce qu'on fait. |
+
+Ce qu'il n'y a **pas** de pilote pour lire ou régler : le niveau de batterie,
+la luminosité, l'accéléromètre. L'écran reste allumé tant que Linux tourne.
+
+## 9. Compiler
+
+```sh
+make perso        # -> build/perso/linux-perso.bin
+```
+
+- Tous les fichiers de `perso/apps/`, `perso/tools/` et `perso/scripts/` sont
+  pris automatiquement.
+- **Une app = un seul fichier `.c`.** Elle peut inclure des en-têtes de
+  `perso/` (comme `l2cap.h`) et d'`initramfs/` (`ui.h`). Pour une app en
+  plusieurs fichiers, mets le code partagé dans un `.h` en fonctions
+  `static`, comme `ui.h` et `l2cap.h`.
+- Options : `-O2 -Wall -Wextra`. Garde zéro avertissement.
+- Seule bibliothèque : la libc (musl 1.2.5, maths et threads compris). Rien
+  d'autre n'est installé pour la cible.
+- Une option du noyau en plus : une ligne dans `perso/perso.config` (ajouté à
+  `kernel/nano7.config`).
+- Un argument de démarrage du noyau en plus :
+  `make perso PERSO_ARGS=nano7_bt.tx_dma=0`.
+- Première compilation complète : environ 7 minutes et demie sur le PC de
+  développement, téléchargements non compris (musl, BusyBox, les programmes
+  Bluetooth, le noyau). Ensuite : une dizaine de secondes après un changement
+  dans `perso/`.
+
+## 10. Essayer dans l'émulateur
+
+Il faut NanoEmu : [INSTALLATION.md](INSTALLATION.md#3-lémulateur-pour-tester-sans-ipod).
+
+```sh
+make perso-run EMU_ARGS="-vnc 127.0.0.1:5"
+```
+
+- **L'écran** : un visionneur VNC (Remmina, par exemple) sur `127.0.0.1:5905`.
+  L'image est en portrait, comme l'écran physique : l'app paraît tournée d'un
+  quart de tour.
+- **Le tactile** : la souris. **Les boutons** : `h` Home, `p` Power, espace
+  Lecture/pause, flèches haut et bas pour Volume + et −.
+- **Le journal** : le terminal où tourne `make perso-run` montre la console de
+  Linux, donc les `printf` de tes apps.
+- **Taper une commande** dans le shell de Linux, depuis un autre terminal :
+
+  ```sh
+  echo 'ps; ls /apps' >> build/console-in.txt
+  ```
+
+- `Ctrl+C` arrête l'émulateur.
+
+Ce que l'émulateur ne fait pas : il n'a pas les fichiers de l'iPod
+(`/mnt/ipod` est vide) et **aucun PC ne peut s'y connecter en Bluetooth**. Son
+Bluetooth démarre (`bt on`) et un `bt scan` y trouve une manette factice, rien
+de plus. Pour une app Bluetooth, vois la porte de test du
+[§12](#12-écrire-un-test).
+
+## 11. Essayer sur le vrai iPod
+
+**Le cycle complet** (à chaque nouveau `linux.bin`) :
+
+1. sur l'iPod, Home 2 secondes : retour au système d'origine ;
+2. sur le PC : `./start remount` dans NanoApps, `make perso-copy`, `./start eject` ;
+3. sur l'iPod : la tuile Linux.
+
+Le détail est dans [INSTALLATION.md](INSTALLATION.md#5-copier-linux-sur-lipod).
+
+**Le cycle court**, sans refaire `linux.bin` : `perso/pc/ipod.py` parle au
+Linux de l'iPod par le câble. Sur l'iPod : tuile Linux, **Réglages**,
+« USB serial console » sur On. Le PC voit alors un port série `/dev/ttyACM0`
+(il faut être dans le groupe `dialout` et avoir `python3-serial`).
+
+```sh
+python3 perso/pc/ipod.py log                  # le journal du noyau
+python3 perso/pc/ipod.py sh 'bt status' 'ps'  # des commandes dans un shell de l'iPod
+python3 perso/pc/ipod.py put build/perso/tools/btlink /tmp/btlink   # un fichier dans sa mémoire
+python3 perso/pc/ipod.py try build/perso/apps/essai   # envoie l'app et la lance à l'écran
+```
+
+`try` envoie le programme dans `/tmp` (environ 2 Ko par seconde, soit une
+demi-minute pour une app), met l'accueil en pause, lance l'app sur l'écran de
+l'iPod et affiche ses `printf` sur le PC. Home dans l'app, ou `Ctrl+C` sur le
+PC, la termine et rend l'écran à l'accueil. Tout ça vit dans la mémoire vive :
+au prochain démarrage il ne reste rien.
+
+État de cet outil : le journal, les commandes et l'envoi de fichiers ont servi
+tels quels sur l'iPod le 8 décembre 2026, sous forme de scripts séparés.
+Regroupés dans `ipod.py`, ils ont été essayés contre une fausse console sur le
+PC, et la mise en pause de l'accueil dans l'émulateur, **pas encore sur
+l'iPod**.
+
+À savoir :
+
+- la console série s'éteint à chaque démarrage de Linux : il faut la rallumer
+  dans Réglages ;
+- sans `ipod.py` : `screen /dev/ttyACM0`, puis tape `shell` et Entrée
+  (`exit` revient au journal, `log` le réaffiche) ;
+- les `printf` d'une app lancée depuis l'accueil vont sur une console que le
+  câble ne transporte pas : seul le journal du noyau passe. Pour voir ceux de
+  ton app, lance-la avec `try` ;
+- à la connexion, ModemManager (Ubuntu) interroge le port quelques secondes.
+  C'est sans effet, `ipod.py` en tient compte.
+
+## 12. Écrire un test
+
+`make perso-test` démarre le bundle dans l'émulateur, tape sur l'écran, appuie
+sur les boutons et vérifie ce que les programmes écrivent (15 vérifications,
+un peu plus d'une minute). Les captures d'écran sont dans
+`build/perso/test/shots/`. **Lance-le sur une machine au repos** : pendant une
+compilation, l'émulateur rate des appuis.
+
+Un test pour ton app s'ajoute dans `tests/perso_emu.py`, avant le bloc
+`# bt` :
+
+```python
+    # essai
+    e.turn("up", 2)                      # Volume + : page 2 de l'accueil
+    e.tap(SLOT[1])                       # la 2e tuile de la page
+    if e.wait("essai: ready", 10):
+        e.tap((216, 124))                # son bouton, au milieu de l'écran
+        if e.wait("essai: 1", 5):
+            e.shot("11-essai")           # une capture d'écran
+            say("essai: counts a tap")
+        else:
+            bad("essai: no tap counted")
+        e.button("h", hold=0.4)          # Home
+        e.wait("home: back from /apps/essai", 10)
+    else:
+        bad("essai: did not start")
+    e.turn("down", 1)                    # Volume - : retour page 1
+```
+
+| Outil | Rôle |
+|---|---|
+| `e.tap((x, y))` | une tape, dans le repère de l'écran couché |
+| `e.swipe(x0, x1, y)` | un glissement horizontal |
+| `e.button(k)` | un bouton : `"h"`, `"p"`, `"spc"`, `"up"`, `"down"` ; `hold=1.6` pour un appui long |
+| `e.turn(k, page)` | Volume + (`"up"`) ou − (`"down"`) sur l'accueil, et attend qu'il affiche cette page |
+| `e.wait(texte, secondes, n)` | attend que `texte` ait été écrit `n` fois (1 par défaut) |
+| `e.count(texte)` | combien de fois il l'a été |
+| `e.run(commande)` | une commande dans le shell de Linux ; rend ses lignes |
+| `e.shot(nom)` | une capture d'écran |
+| `SLOT[0..5]` | le milieu de chaque tuile d'une page |
+
+Le troisième argument de `e.wait` compte **depuis le démarrage** : si un texte
+a déjà pu être écrit plus tôt dans le test, attends-le une fois de plus
+(`n = e.count(texte)` avant l'action, puis `e.wait(texte, 5, n + 1)` ; c'est ce
+que fait `e.turn`). Laisse l'accueil sur la page 1 en sortant de ton bloc : la
+suite du test en part.
+
+**Une app Bluetooth** n'a pas de PC en face dans l'émulateur. La solution de
+`perso/apps/telecommande.c` : au démarrage, si la FIFO
+`/tmp/telecommande.test` existe, les lignes qu'on y écrit sont traitées comme
+des messages reçus du PC. Le test la crée (`e.run("mkfifo ...")`), y écrit, et
+vérifie l'écran. Le code qui traite un message est donc testé ; seul le
+transport radio ne l'est pas.
+
+## 13. Règles du dépôt
+
+- **Commentaires du code en anglais**, factuels, sans note personnelle ni
+  chemin propre à une machine. **Textes à l'écran en français.**
+- Chaque fichier commence par sa licence : `// SPDX-License-Identifier:
+  GPL-2.0` pour le C qui inclut `ui.h` (la police vient du noyau), `MIT` pour
+  les scripts du PC.
+- Le commentaire d'en-tête d'une app dit ce qu'elle fait, ses touches, et son
+  protocole si elle en a un : c'est la documentation de référence de l'app.
+- Indentation par tabulations, style du noyau Linux.
+- Le fichier `bcm2076b1_patchram.hcd` (le correctif de la puce Bluetooth)
+  appartient à Broadcom et Apple : il ne va **jamais** dans le dépôt
+  (`.gitignore` le refuse).
+
+## 14. Avant de copier sur l'iPod
+
+- [ ] `make perso` sans avertissement ;
+- [ ] `make perso-test` : `perso: all passed` ;
+- [ ] l'app quitte avec Home, et rien ne tourne en boucle sans `poll()` ;
+- [ ] le nom de la tuile tient en 8 caractères ;
+- [ ] toutes les couleurs commencent par `0xff` ;
+- [ ] pas d'accent hors de la liste du [§4](#4-lécran), et aucun dans un script
+      affiché par `term`.

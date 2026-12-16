@@ -7,4 +7,6 @@ __pycache__/
 # it stays on your own computer and iPod
 *.hcd
 *.pyc
+# your own values (.env.example says which)
+.env
 .DS_Store

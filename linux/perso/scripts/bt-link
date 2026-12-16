@@ -1,0 +1,30 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# bt-link: the home screen's "Lien PC" tile. Turns Bluetooth on if it is
+# off, shows what to type on the computer (perso/pc/btlink.py, with this
+# iPod's Bluetooth address), then runs "btlink -l": what the computer sends
+# is shown, and a line typed on term's keyboard goes to the computer.
+# No accents: term shows one character per byte.
+if ! command -v bt >/dev/null; then
+	echo "Ce linux.bin n'a pas les programmes Bluetooth."
+	exit 1
+fi
+case "$(bt status)" in
+"bt: on"*) ;;
+*)
+	echo "Mise en route du Bluetooth (1 min au plus)..."
+	if ! bt on >/dev/null 2>&1; then
+		echo "=> ERREUR : pas de Bluetooth (voir la tuile Test BT)."
+		exit 1
+	fi ;;
+esac
+a=$(PATH=/tmp/bt/bin:$PATH dbus-send --system --print-reply --dest=org.bluez /org/bluez/hci0 \
+	org.freedesktop.DBus.Properties.Get string:org.bluez.Adapter1 string:Address |
+	sed -n 's/.*string "\(.*\)".*/\1/p')
+echo "Sur le PC, dans le dossier du projet :"
+echo "  python3 perso/pc/btlink.py ${a:-ADRESSE}"
+echo "Une ligne tapee ici part vers le PC ;"
+echo "ce que le PC envoie s'affiche ici."
+# one left from an earlier time would keep the channel's number
+killall btlink 2>/dev/null
+exec btlink -l

@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * bonjour: the app to copy to start a new one for the personal home screen
+ * (perso/home.c): cp it to perso/apps/NAME.c. Here it is built by
+ * `make perso`, so that it is known to compile, and left out of the bundle.
+ * It draws with initramfs/ui.h (the view is 432 x 240, held sideways, Home
+ * on the right), counts the taps on a button and names the last key
+ * pressed.
+ * Home goes back to the home screen. Holding Power for 1 second does too,
+ * in every app: the home screen closes the app itself.
+ */
+#include <poll.h>
+
+#include "ui.h"
+
+#define C_BG     0xff0d1117u
+#define C_BAR    0xff161b22u
+#define C_TEXT   0xffe6edf3u
+#define C_DIM    0xff8b949eu
+#define C_BTN    0xff8250dfu
+
+/* the button */
+#define BX 116
+#define BY 96
+#define BW 200
+#define BH 56
+
+static int taps;
+static const char *key = "aucune";
+
+static int in_button(int x, int y)
+{
+	return x >= BX && x < BX + BW && y >= BY && y < BY + BH;
+}
+
+static void draw(int pressed)
+{
+	char line[64];
+
+	ui_rect(0, 0, VW, VH, C_BG);
+	ui_rect(0, 0, VW, 24, C_BAR);
+	ui_text(8, 8, "Bonjour", 1, C_TEXT, 0);
+	ui_text(VW - 8 - ui_text_w("Home : retour", 1), 8, "Home : retour", 1, C_DIM, 0);
+
+	ui_text_c(VW / 2, 44, "Bonjour !", 3, C_TEXT);
+	ui_round(BX, BY, BW, BH, 12, pressed ? 0xff5b3aa0u : C_BTN);
+	ui_text_c(VW / 2, BY + 20, "Touchez-moi", 2, 0xffffffffu);
+	snprintf(line, sizeof(line), "%d appui%s", taps, taps > 1 ? "s" : "");
+	ui_text_c(VW / 2, 172, line, 2, C_TEXT);
+	snprintf(line, sizeof(line), "Dernière touche : %s", key);
+	ui_text_c(VW / 2, 204, line, 1, C_DIM);
+	ui_flush();
+}
+
+int main(void)
+{
+	struct ui_touch t = { 0 };
+	int ts, bt, tty, pressed = 0;
+
+	if (ui_open() < 0 || (ts = ui_input("touch")) < 0) {
+		fprintf(stderr, "bonjour: no screen or touch\n");
+		return 1;
+	}
+	bt = ui_input("buttons");
+	tty = open("/dev/tty1", O_RDWR | O_CLOEXEC);
+	if (tty >= 0)
+		ioctl(tty, KDSETMODE, KD_GRAPHICS);
+	printf("bonjour: ready\n");
+	fflush(stdout);
+	draw(0);
+	for (;;) {
+		struct pollfd p[2] = { { ts, POLLIN, 0 }, { bt, POLLIN, 0 } };
+		struct input_event e;
+
+		poll(p, bt >= 0 ? 2 : 1, -1);
+		while (bt >= 0 && read(bt, &e, sizeof(e)) == sizeof(e)) {
+			if (e.type != EV_KEY || e.value != 1)
+				continue;
+			if (e.code == KEY_HOME) {
+				printf("bonjour: back\n");
+				return 0;
+			}
+			key = e.code == KEY_PLAYPAUSE ? "Play" : e.code == KEY_VOLUMEUP ? "Volume +" :
+			      e.code == KEY_VOLUMEDOWN ? "Volume -" : e.code == KEY_POWER ? "Power" : "?";
+		}
+		while (read(ts, &e, sizeof(e)) == sizeof(e)) {
+			if (!ui_touch_event(&t, &e))
+				continue;
+			if (t.down && !t.was)
+				pressed = in_button(t.x, t.y);
+			else if (!t.down && t.was) {
+				if (pressed && in_button(t.x, t.y)) {
+					taps++;
+					printf("bonjour: %d\n", taps);
+					fflush(stdout);
+				}
+				pressed = 0;
+			}
+			t.was = t.down;
+		}
+		draw(pressed);
+	}
+}

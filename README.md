@@ -34,10 +34,11 @@ Sommaire : [état](#état) · [ce qu'il faut](#0-ce-quil-faut) ·
 |---|---|
 | Linux, l'accueil et le Bluetooth lancés à la main | ✅ vérifié sur un vrai iPod le 8 décembre 2026 (dans OSoniPodNano-perso) |
 | `nanoapps/` réduit : `./start build`, le résident et le paquet des deux apps | ✅ compilent (16 décembre 2026) |
-| `linux/` réduit | ✅ compile en entier : `build/linux.bin` fait 4,2 Mo (4,7 Mo pour celui d'OSoniPodNano-perso) |
+| `linux/` réduit | ✅ compile en entier : `build/linux.bin` fait 4,25 Mo (4,7 Mo pour celui d'OSoniPodNano-perso) |
 | Démarrage automatique de Linux | 🔧 code écrit, **pas encore essayé sur l'iPod** |
 | Bluetooth allumé au démarrage, sans le son | 🔧 code écrit, **pas encore essayé sur l'iPod** |
 | Bouton « Sound » dans Réglages pour le son vers un casque | 🔧 code écrit, **pas encore essayé sur l'iPod** |
+| Port série Bluetooth pour un téléphone (tuile Mobile) | 🔧 code écrit, **pas encore essayé** (ni iPod, ni téléphone) |
 
 ## 0. Ce qu'il faut
 
@@ -114,6 +115,27 @@ des messages et des données vers un PC, rien de plus. Tuile **Test BT** : elle 
 automatique qui plante, c'est un iPod qui redémarre en boucle (avec une sortie,
 voir plus bas).
 
+### Échanger du texte avec un téléphone
+
+Tuile **Mobile** : l'iPod devient visible 3 minutes sous le nom « iPod nano »
+et ouvre un **port série Bluetooth** (RFCOMM, profil SPP), ce que lisent les
+applis de terminal Bluetooth (sur Android, par exemple « Serial Bluetooth
+Terminal »).
+
+1. Sur le téléphone, réglages Bluetooth : associer « iPod nano ». Aucun code à
+   comparer ; si le téléphone en demande un, c'est `0000`.
+2. Dans l'appli terminal : se connecter à « iPod nano ».
+3. Ce que le téléphone envoie s'affiche sur l'iPod ; une ligne tapée sur
+   l'iPod part vers le téléphone.
+
+Tant que la tuile est ouverte, **n'importe quel appareil proche peut
+s'associer sans code** : ferme-la quand tu as fini. Rien de ce que le
+téléphone envoie n'est exécuté, c'est seulement affiché. Dans le Shell :
+`btserial` (visible 3 min), `btserial 0` (visible tant qu'il tourne).
+
+Un iPhone ne marchera pas : iOS ne laisse pas les applis utiliser le port
+série Bluetooth classique.
+
 ### Le son vers un casque, seulement si tu en as besoin
 
 Tuile **Réglages**, carte Bluetooth : le bouton **Sound**. Il décompresse les
@@ -125,7 +147,7 @@ compile avec `make PERSO_ARGS=btaudio`.
 | Bluetooth | Programmes décompressés en mémoire vive |
 |---|---|
 | éteint | 0 (les deux archives restent dans `linux.bin` : 0,9 + 1,2 Mo) |
-| allumé, sans le son (au démarrage) | 3,8 Mo : dbus-daemon, dbus-send, bluetoothd, btaddr, btscan |
+| allumé, sans le son (au démarrage) | 3,8 Mo : dbus-daemon, dbus-send, bluetoothd, btaddr, btserial (qui fait aussi btscan) |
 | allumé, avec le son | 7,6 Mo : en plus bluealsa, bluealsa-cli, btpcm |
 
 La mémoire que prennent ces programmes en tournant s'ajoute et n'a pas encore
@@ -201,6 +223,8 @@ iTunes/Finder.
 | `linux/initramfs/init` | `bt on` en arrière-plan au démarrage, seulement si le correctif est sur l'iPod et sans `nobt` sur la ligne de commande du noyau ; `btaudio` y ajoute le son |
 | `linux/bt/bt`, `linux/bt/bt.mk` | deux archives au lieu d'une : `bt on` ne lance plus bluealsa ; `bt audio on/off` ajoute ou retire le son. `pair` et `connect` n'envoient le son au casque que s'il est allumé |
 | `linux/initramfs/settings.c` | le bouton Sound dans la carte Bluetooth |
+| `linux/bt/btserial.c`, `linux/perso/scripts/bt-phone`, tuile Mobile | le port série pour un téléphone : un agent d'association qui accepte tout, le service SPP sur le canal RFCOMM 1, le texte dans les deux sens. Le même programme fait `btscan` (une seule copie de libdbus) |
+| `linux/kernel/nano7.config` | `CONFIG_BT_RFCOMM=y` (sockets seulement, sans `/dev/rfcomm`) : +20 Ko pour `linux.bin` |
 | `linux/perso/home.c` | sans les tuiles Musique et Chat : Shell, Réglages, Test BT, Lien PC, Télécom. tiennent sur une page |
 | `linux/Makefile` | un seul `linux.bin` (`build/linux.bin`) au lieu du bundle de base plus la couche perso |
 | `linux/initramfs/files.list`, `linux/bt/bt.mk` | sans les programmes enlevés ni leurs tests |
@@ -215,9 +239,8 @@ d'identifiant `hb.ios`. C'est donc elle qui doit savoir démarrer Linux.
   sur l'iPod. Ce qui doit durer part vers le PC en Bluetooth.
 - **Mémoire** : le Bluetooth allumé prend 3,8 Mo de programmes décompressés
   dans `/tmp`, 7,6 Mo avec le son, sur 62 Mo.
-- **Téléphone** : le lien de données marche avec un PC sous Linux. Un
-  téléphone ne sait pas ouvrir ce genre de canal (L2CAP) : il lui faudrait un
-  port série Bluetooth (RFCOMM), pas encore compilé dans le noyau.
+- **Téléphone** : Android par le port série (tuile Mobile) ; pas d'iPhone.
+  Le lien PC (tuile Lien PC, L2CAP) reste réservé à un PC sous Linux.
 - **Bluetooth** : classique et L2CAP seulement (pas de LE, de RFCOMM, de
   clavier/souris), l'iPod attend et c'est le PC (Linux) qui appelle, 0,5 Ko/s
   du PC vers l'iPod. Casque Bluetooth **pas essayé**.

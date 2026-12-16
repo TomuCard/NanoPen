@@ -23,6 +23,13 @@ CTL     ?= $(OUT)/console-in.txt
 IPOD    ?=
 PERSO_ARGS ?=
 
+# Your own values: .env (see .env.example), else these. They reach the iPod
+# as /etc/nanopen.env, read by bt (the name) and bt-phone (PIN, visibility).
+-include $(CURDIR)/.env
+NANOPEN_BT_NAME    ?= iPod nano
+NANOPEN_BT_PIN     ?= 0000
+NANOPEN_BT_VISIBLE ?= 180
+
 LINUX_VER     := 6.18.65
 LINUX_SHA256  := c92606f956f09dc50b5a0e2af9e86763fce27ada1647de97f8d1ac8cfc95801d
 LINUX_URL     := https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$(LINUX_VER).tar.xz
@@ -162,10 +169,19 @@ $(OUT)/template/%: perso/template/%.c perso/l2cap.h initramfs/ui.h $(OUT)/font8x
 
 include bt/bt.mk
 
+# /etc/nanopen.env on the iPod, from .env; checked here, not on the iPod
+$(OUT)/nanopen.env: Makefile $(wildcard .env)
+	@n='$(NANOPEN_BT_NAME)'; p='$(NANOPEN_BT_PIN)'; v='$(NANOPEN_BT_VISIBLE)'; \
+	[ -n "$$n" ] && [ $${#n} -le 32 ] || { echo ".env: NANOPEN_BT_NAME: 1 to 32 characters"; exit 1; }; \
+	echo "$$p" | grep -Eq '^[0-9]{4,16}$$' || { echo ".env: NANOPEN_BT_PIN: 4 to 16 digits"; exit 1; }; \
+	echo "$$v" | grep -Eq '^[0-9]{1,5}$$' || { echo ".env: NANOPEN_BT_VISIBLE: seconds, a whole number"; exit 1; }; \
+	printf "NANOPEN_BT_NAME='%s'\nNANOPEN_BT_PIN=%s\nNANOPEN_BT_VISIBLE=%s\n" "$$n" "$$p" "$$v" > $@
+	@echo "nanopen.env: $$(tr '\n' ' ' < $@)"
+
 $(OUT)/initramfs.list: initramfs/files.list initramfs/init $(BBSRC)/busybox $(OUT)/term $(OUT)/settings \
   $(PERSO_BINS) $(addprefix perso/scripts/,$(PERSO_SCRIPTS)) \
-  initramfs/usbserial initramfs/usbconsole initramfs/nano-shot $(BT_DEPS) Makefile
-	sed "s#@SETTINGS@#$(OUT)/settings#; s#@USBSERIAL@#$(CURDIR)/initramfs/usbserial#; s#@USBCONSOLE@#$(CURDIR)/initramfs/usbconsole#; s#@NANOSHOT@#$(CURDIR)/initramfs/nano-shot#; s#@LAUNCHER@#$(OUT)/home#; s#@BUSYBOX@#$(BBSRC)/busybox#; s#@INIT@#$(CURDIR)/initramfs/init#; s#@TERM@#$(OUT)/term#" initramfs/files.list > $@.tmp
+  initramfs/usbserial initramfs/usbconsole initramfs/nano-shot $(BT_DEPS) $(OUT)/nanopen.env Makefile
+	sed "s#@NANOPENENV@#$(OUT)/nanopen.env#; s#@SETTINGS@#$(OUT)/settings#; s#@USBSERIAL@#$(CURDIR)/initramfs/usbserial#; s#@USBCONSOLE@#$(CURDIR)/initramfs/usbconsole#; s#@NANOSHOT@#$(CURDIR)/initramfs/nano-shot#; s#@LAUNCHER@#$(OUT)/home#; s#@BUSYBOX@#$(BBSRC)/busybox#; s#@INIT@#$(CURDIR)/initramfs/init#; s#@TERM@#$(OUT)/term#" initramfs/files.list > $@.tmp
 	! grep -n '^[^#]*@[A-Z0-9]*@' $@.tmp
 	for s in $(PERSO_SCRIPTS); do echo "file /bin/$$s $(CURDIR)/perso/scripts/$$s 755 0 0"; done >> $@.tmp
 	for a in $(PERSO_APPS); do echo "file /apps/$$a $(OUT)/apps/$$a 755 0 0"; done >> $@.tmp

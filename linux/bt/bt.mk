@@ -1,8 +1,8 @@
-# Bluetooth headphones: the userland (bt/build-userland.sh: D-Bus, BlueZ,
+# Bluetooth: the userland (bt/build-userland.sh: D-Bus, BlueZ,
 # bluez-alsa and their libraries, downloaded and checked at build time) and
 # the two small helpers. Included by the Makefile.
 BT_ROOT := $(OUT)/btroot
-BT_DEPS := $(OUT)/bt.tar.xz bt/files.list bt/bt bt/dbus.conf \
+BT_DEPS := $(OUT)/bt.tar.xz $(OUT)/bt-audio.tar.xz bt/files.list bt/bt bt/dbus.conf \
            bt/main.conf bt/passwd bt/group
 
 $(OUT)/bt-built: bt/build-userland.sh bt/sources.txt $(SYSROOT)/lib/libc.a
@@ -22,15 +22,23 @@ $(OUT)/btscan: bt/btscan.c $(OUT)/bt-built
 	  -I$(BT_ROOT)/usr/lib/dbus-1.0/include -o $@ $< -ldbus-1
 	$(CROSS)strip $@
 
-# the programs, packed (bt unpacks them into RAM only while Bluetooth is
-# on); a 4 MiB xz dictionary keeps unpacking light on the iPod's memory
+# the programs, packed in two archives that bt unpacks into RAM only while
+# they are wanted; a 4 MiB xz dictionary keeps unpacking light on the
+# iPod's memory.
+#   bt.tar.xz        "bt on": D-Bus, bluetoothd and our helpers (links, scans)
+#   bt-audio.tar.xz  "bt audio on": the sound for headphones
 BT_PROGS := $(BT_ROOT)/usr/bin/dbus-daemon $(BT_ROOT)/usr/bin/dbus-send \
-            $(BT_ROOT)/usr/libexec/bluetooth/bluetoothd $(BT_ROOT)/usr/bin/bluealsa \
-            $(BT_ROOT)/usr/bin/bluealsa-cli $(OUT)/btpcm $(OUT)/btaddr $(OUT)/btscan
-$(OUT)/bt.tar.xz: $(OUT)/bt-built $(OUT)/btpcm $(OUT)/btaddr $(OUT)/btscan
+            $(BT_ROOT)/usr/libexec/bluetooth/bluetoothd $(OUT)/btaddr $(OUT)/btscan
+BT_AUDIO_PROGS := $(BT_ROOT)/usr/bin/bluealsa $(BT_ROOT)/usr/bin/bluealsa-cli $(OUT)/btpcm
+$(OUT)/bt.tar.xz: $(OUT)/bt-built $(OUT)/btaddr $(OUT)/btscan
 	rm -rf $(OUT)/btpack && mkdir -p $(OUT)/btpack
 	cp $(BT_PROGS) $(OUT)/btpack/
 	tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C $(OUT)/btpack -cf - . | \
+	  xz --check=crc32 --lzma2=preset=9e,dict=4MiB > $@.tmp && mv $@.tmp $@
+$(OUT)/bt-audio.tar.xz: $(OUT)/bt-built $(OUT)/btpcm
+	rm -rf $(OUT)/btpack-audio && mkdir -p $(OUT)/btpack-audio
+	cp $(BT_AUDIO_PROGS) $(OUT)/btpack-audio/
+	tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C $(OUT)/btpack-audio -cf - . | \
 	  xz --check=crc32 --lzma2=preset=9e,dict=4MiB > $@.tmp && mv $@.tmp $@
 
 # the lines for initramfs.list

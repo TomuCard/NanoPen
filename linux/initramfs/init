@@ -53,11 +53,18 @@ cat /etc/banner
 # NanoPen: Bluetooth on at start-up, in the background so that the home
 # screen does not wait for it (up to a minute). Only with the chip's patch on
 # the iPod: without it the radio is useless and the 7.6 MB of BlueZ programs
-# would be taken for nothing. "nobt" on the kernel command line
-# (make PERSO_ARGS=nobt) leaves it off. What bt said: /tmp/bt-boot.log.
+# would be taken for nothing. Only the light part: links, scans, pairing;
+# the headphone sound waits for the Sound button of Settings ("bt audio
+# on"). On the kernel command line (make PERSO_ARGS=...): "nobt" leaves
+# Bluetooth off, "btaudio" turns the sound on too. What bt said:
+# /tmp/bt-boot.log.
 if [ -x /bin/bt ] && [ -f /mnt/ipod/iOS/bcm2076b1_patchram.hcd ] &&
    ! grep -qw nobt /proc/cmdline; then
-    ( sleep 2; bt on ) </dev/null >/tmp/bt-boot.log 2>&1 &
+    if grep -qw btaudio /proc/cmdline; then
+        ( sleep 2; bt on && bt audio on ) </dev/null >/tmp/bt-boot.log 2>&1 &
+    else
+        ( sleep 2; bt on ) </dev/null >/tmp/bt-boot.log 2>&1 &
+    fi
 fi
 # The screen: the launcher (NanoPen home screen, perso/home.c: Shell,
 # Settings, Test BT, Lien PC, Telecom.).

@@ -1,0 +1,10 @@
+/build/
+/third_party/
+# NanoEmu writes its start-up snapshot here when run from this folder
+state/
+__pycache__/
+# the Bluetooth chip's patch (perso/get-bt-patch.py): Broadcom's and Apple's,
+# it stays on your own computer and iPod
+*.hcd
+*.pyc
+.DS_Store

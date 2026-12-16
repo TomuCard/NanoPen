@@ -1,0 +1,17 @@
+# Bluetooth (bt/): added to initramfs/files.list by the Makefile. The
+# programs are two xz archives that bt unpacks into /tmp/bt/bin and deletes
+# again: bt.tar.xz at "bt on" (D-Bus, bluetoothd, helpers: links, scans,
+# pairing) and bt-audio.tar.xz only at "bt audio on" (bluealsa and the
+# sound route), so the headphone sound takes no memory unless it is wanted.
+dir /run 755 0 0
+dir /var 755 0 0
+dir /var/lib 755 0 0
+dir /usr/share/bt 755 0 0
+dir /etc/bt 755 0 0
+file /etc/passwd @BT@/passwd 644 0 0
+file /etc/group @BT@/group 644 0 0
+file /etc/bt/dbus.conf @BT@/dbus.conf 644 0 0
+file /etc/bt/main.conf @BT@/main.conf 644 0 0
+file /bin/bt @BT@/bt 755 0 0
+file /usr/share/bt/bt.tar.xz @OUT@/bt.tar.xz 644 0 0
+file /usr/share/bt/bt-audio.tar.xz @OUT@/bt-audio.tar.xz 644 0 0

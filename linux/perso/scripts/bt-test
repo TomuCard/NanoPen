@@ -1,0 +1,29 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# bt-test: the first thing to try on a real iPod, where Bluetooth has never
+# run. It turns Bluetooth on, shows what the kernel said about the chip and
+# looks for 8 seconds for devices that can be found. From the home screen's
+# "Test BT" tile, or typed in a shell. Bluetooth stays on afterwards ("bt
+# off" turns it off).
+# What matters comes last and is short, for a photo: term shows 11 lines of
+# 54 characters above its keyboard, and the tile adds two (Vol +/- scroll
+# back, a short press on Power hides the keyboard). No accents: term shows
+# one character per byte.
+if ! command -v bt >/dev/null; then
+	echo "Ce linux.bin n'a pas les programmes Bluetooth."
+	exit 1
+fi
+echo "Test Bluetooth : mise en route (1 min au plus)..."
+# not $(bt on): the programs it leaves running would keep the pipe open
+bt on
+r=$?
+[ $r = 0 ] && n=5 || n=6
+dmesg | grep -i -E 'bluetooth|hci0|nano7-bt' | sed 's/^\[[^]]*\] //' |
+	tail -n $n | cut -c1-54
+if [ $r = 0 ]; then
+	echo "=> EN MARCHE. Recherche d'appareils (8 s)..."
+	bt scan 8 | tail -n 3 | cut -c1-54
+else
+	echo "=> ERREUR : pas de mise en route (code $r)."
+fi
+exit $r

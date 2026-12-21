@@ -4,36 +4,39 @@
 # off, makes the iPod visible, then runs btserial (bt/btserial.c): a
 # Bluetooth serial port (RFCOMM) for a "Bluetooth serial terminal" app on
 # a phone. What the phone sends is shown; a line typed on term's keyboard
-# goes to the phone. No accents: term shows one character per byte.
+# goes to the phone. The text is in lang/NANOPEN_LANG.txt (SH_...,
+# /etc/nanopen-lang), ASCII only: term shows one character per byte.
 # The name, the PIN and how long the iPod stays visible come from .env
 # (/etc/nanopen.env on the iPod).
 NANOPEN_BT_NAME="iPod nano" NANOPEN_BT_PIN=0000 NANOPEN_BT_VISIBLE=180
 [ -r /etc/nanopen.env ] && . /etc/nanopen.env
 export NANOPEN_BT_PIN NANOPEN_BT_VISIBLE
+L_SH_NO_BT_PROGS="This linux.bin has no Bluetooth programs."
+[ -r /etc/nanopen-lang ] && . /etc/nanopen-lang
 if ! command -v bt >/dev/null; then
-	echo "Ce linux.bin n'a pas les programmes Bluetooth."
+	echo "$L_SH_NO_BT_PROGS"
 	exit 1
 fi
 case "$(bt status)" in
 "bt: on"*) ;;
 *)
-	echo "Mise en route du Bluetooth (1 min au plus)..."
+	echo "$L_SH_BT_STARTING"
 	if ! bt on >/dev/null 2>&1; then
-		echo "=> ERREUR : pas de Bluetooth (voir Outils, Test BT)."
+		echo "$L_SH_BT_FAIL"
 		exit 1
 	fi ;;
 esac
 if [ "$NANOPEN_BT_VISIBLE" = 0 ]; then
-	vis="tant que cette tuile est ouverte"
+	vis="$L_SH_PHONE_VIS_OPEN"
 else
-	vis="$NANOPEN_BT_VISIBLE s"
+	vis=$(printf "$L_SH_PHONE_VIS_S" "$NANOPEN_BT_VISIBLE")
 fi
-echo "Sur le telephone :"
-echo " 1. Bluetooth : associer \"$NANOPEN_BT_NAME\""
-echo "    (visible $vis ; code s'il en demande un : $NANOPEN_BT_PIN)."
-echo " 2. Une appli terminal Bluetooth (port serie,"
-echo "    SPP) : se connecter a \"$NANOPEN_BT_NAME\"."
-echo "Une ligne tapee ici part vers le telephone ;"
-echo "ce qu'il envoie s'affiche ici."
+echo "$L_SH_PHONE_ON"
+printf "$L_SH_PHONE_1\n" "$NANOPEN_BT_NAME"
+printf "$L_SH_PHONE_1B\n" "$vis" "$NANOPEN_BT_PIN"
+echo "$L_SH_PHONE_2"
+printf "$L_SH_PHONE_2B\n" "$NANOPEN_BT_NAME"
+echo "$L_SH_PHONE_3"
+echo "$L_SH_PHONE_4"
 killall btserial 2>/dev/null
 exec btserial "$NANOPEN_BT_VISIBLE"

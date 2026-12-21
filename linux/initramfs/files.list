@@ -16,6 +16,7 @@ file /bin/busybox @BUSYBOX@ 755 0 0
 slink /bin/sh busybox 777 0 0
 file /init @INIT@ 755 0 0
 file /etc/nanopen.env @NANOPENENV@ 644 0 0
+file /etc/nanopen-lang @NANOPENLANG@ 644 0 0
 file /bin/term @TERM@ 755 0 0
 file /bin/launcher @LAUNCHER@ 755 0 0
 file /bin/settings @SETTINGS@ 755 0 0

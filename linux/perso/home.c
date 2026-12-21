@@ -7,8 +7,9 @@
  * classic iPods).
  *
  * To add an app: put NAME.c in perso/apps/ (it becomes /apps/NAME;
- * perso/template/bonjour.c is one to copy) and add a line to tiles[]
- * below. `make perso` does the rest. perso/docs/APPS.md is the guide.
+ * perso/template/hello.c is one to copy) and add a line to tiles[]
+ * below; its text goes in the files of lang/. `make` does the rest.
+ * docs/APPS.md is the guide.
  *
  * A tap on a line opens it; the home screen comes back when the program
  * ends, and holding Home for 1 second closes any of them (run(), as
@@ -16,8 +17,9 @@
  * back to the iPod software (mach-nano7/buttons.c). Dragging the finger up
  * or down scrolls the list. Buttons: Volume + and - move the highlight up
  * and down (held, it repeats), Play/pause opens the highlighted line.
- * "Outils" opens a second list, tools[] (the Shell, the Bluetooth checks
- * and links, used less often); Home or its "Retour" line goes back.
+ * "Tools" opens a second list, tools[] (the Shell, the Bluetooth checks
+ * and links, used less often); Home or its "Back" line goes back.
+ * The text is in lang/NANOPEN_LANG.txt (L_HOME_...).
  * The top bar: the time (the iPod's clock, which the kernel reads at
  * start), the free memory, and BT: grey off, white on, green when a device
  * is connected.
@@ -48,32 +50,34 @@ struct tile {
 	const char *const argv[6];	/* { NULL }: a line that changes list */
 };
 
-/* One line each, in this order. The name is drawn 16 pixels a letter (11
- * fit), the hint below it 8 pixels a letter (21 fit). */
+/* One line each, in this order. The name is drawn 16 pixels a letter (10
+ * fit beside the icon), the hint below it 8 pixels a letter (21 fit). */
 static const struct tile tiles[] = {
-	{ "Réglages", "USB, Bluetooth", 0x0f, 0xff57606au, { "settings", NULL } },
+	{ L_HOME_SETTINGS, L_HOME_SETTINGS_HINT, 0x0f, 0xff57606au, { "settings", NULL } },
 	/* a remote for the music of a phone (AVRCP; bt/btmedia.c), sound on the phone */
-	{ "Musique", "du téléphone", 0x0e, 0xff1db954u, { "/apps/musique", NULL } },
+	{ L_HOME_MUSIC, L_HOME_MUSIC_HINT, 0x0e, 0xff1db954u, { "/apps/music", NULL } },
 	/* the phone's notifications (bt/btnotif.c receives them; android/ sends) */
-	{ "Notifs", "messages, alertes", '!', 0xffd2691eu, { "/apps/notifications", NULL } },
-	/* buttons that perso/pc/telecommande.py sends, to start things on a computer */
-	{ "Télécom.", "boutons du PC", 0x0a, 0xffbf3989u, { "/apps/telecommande", NULL } },
-	{ "Outils", "Shell, Test BT...", '+', 0xff6e7781u, { NULL } },
+	{ L_HOME_NOTIFS, L_HOME_NOTIFS_HINT, '!', 0xffd2691eu, { "/apps/notifications", NULL } },
+	/* buttons that perso/pc/remote.py sends, to start things on a computer */
+	{ L_HOME_REMOTE, L_HOME_REMOTE_HINT, 0x0a, 0xffbf3989u, { "/apps/remote", NULL } },
+	{ L_HOME_TOOLS, L_HOME_TOOLS_HINT, '+', 0xff6e7781u, { NULL } },
 };
 
-/* the second list, behind "Outils" */
+/* a terminal tile's script, then "Play or Home: back" (/etc/nanopen-lang)
+ * until a key: what it said stays on the screen */
+#define TERM_TILE(script) \
+	{ "term", "sh", "-c", ". /etc/nanopen-lang; " script "; printf '\\n%s\\n' \"$L_SH_TILE_END\"; read x", NULL }
+
+/* the second list, behind "Tools" */
 static const struct tile tools[] = {
-	{ "Retour", "à l'accueil", 0x11, 0xff484f58u, { NULL } },
-	{ "Shell", "commandes", '>', 0xff2d6a4fu, { "term", NULL } },
+	{ L_HOME_BACK, L_HOME_BACK_HINT, 0x11, 0xff484f58u, { NULL } },
+	{ L_HOME_SHELL, L_HOME_SHELL_HINT, '>', 0xff2d6a4fu, { "term", NULL } },
 	/* perso/scripts/bt-test: Bluetooth on, a short search, the kernel's lines */
-	{ "Test BT", "mise en route", 0x1d, 0xff0969dau,
-	  { "term", "sh", "-c", "bt-test; printf '\\nPlay ou Home : retour\\n'; read x", NULL } },
+	{ L_HOME_BTTEST, L_HOME_BTTEST_HINT, 0x1d, 0xff0969dau, TERM_TILE("bt-test") },
 	/* perso/scripts/bt-link: lines of text each way with perso/pc/btlink.py */
-	{ "Lien PC", "messages", 0xf0, 0xff1a7f37u,
-	  { "term", "sh", "-c", "bt-link; printf '\\nPlay ou Home : retour\\n'; read x", NULL } },
+	{ L_HOME_PCLINK, L_HOME_PCLINK_HINT, 0xf0, 0xff1a7f37u, TERM_TILE("bt-link") },
 	/* perso/scripts/bt-phone: a Bluetooth serial port for a terminal app on a phone */
-	{ "Mobile", "téléphone", 0x12, 0xff8250dfu,
-	  { "term", "sh", "-c", "bt-phone; printf '\\nPlay ou Home : retour\\n'; read x", NULL } },
+	{ L_HOME_MOBILE, L_HOME_MOBILE_HINT, 0x12, 0xff8250dfu, TERM_TILE("bt-phone") },
 };
 #define NT (int)(sizeof(tiles) / sizeof(tiles[0]))
 #define NO (int)(sizeof(tools) / sizeof(tools[0]))
@@ -151,7 +155,7 @@ static void draw(void)
 
 		while (fgets(l, sizeof(l), f))
 			if (!strncmp(l, "MemAvailable:", 13))
-				snprintf(mem, sizeof(mem), "%ld Mo", strtol(l + 13, NULL, 10) / 1024);	/* free */
+				snprintf(mem, sizeof(mem), L_HOME_MEM, strtol(l + 13, NULL, 10) / 1024);	/* free */
 		fclose(f);
 	}
 	ui_rect(0, 0, VW, VH, C_BG);
@@ -162,7 +166,7 @@ static void draw(void)
 		ui_glyph(11, y + 10, cur[i].icon, 3, 0xffffffffu);
 		ui_text(48, y + 7, cur[i].name, 2, C_TEXT, VW - 48 - 24);
 		ui_text(48, y + 28, cur[i].hint, 1, hi ? 0xffe0e0e0u : C_DIM, VW - 48 - 24);
-		if (cur[i].argv[0] || cur == tiles)	/* a small arrow, not on "Retour" */
+		if (cur[i].argv[0] || cur == tiles)	/* a small arrow, not on "Back" */
 			ui_glyph(VW - 18, y + 18, 0x10, 1, hi ? C_TEXT : C_DIM);
 	}
 	ui_list_bar(&list);
@@ -172,7 +176,7 @@ static void draw(void)
 		strftime(clock, sizeof(clock), "%H:%M", &tm);
 	ui_text(8, 8, clock, 1, C_TEXT, 0);
 	if (cur == tools)
-		ui_text_c(VW / 2, 8, "Outils", 1, C_TEXT);
+		ui_text_c(VW / 2, 8, L_HOME_TOOLS, 1, C_TEXT);
 	/* right to left: Bluetooth (only where the bundle has it), free memory */
 	x = VW - 8;
 	if (stat("/bin/bt", &st) == 0) {
@@ -276,7 +280,7 @@ int main(void)
 	signal(SIGUSR2, on_sig);
 	signal(SIGCHLD, SIG_DFL);
 	own_screen();
-	printf("home: ready (%d entries, %d in Outils)\n", NT, NO - 1);
+	printf("home: ready (%d entries, %d in Tools)\n", NT, NO - 1);
 	fflush(stdout);
 	draw();
 	for (;;) {
@@ -305,7 +309,7 @@ int main(void)
 			if (paused)
 				continue;
 			if (e.type == EV_KEY && e.code == KEY_HOME && e.value == 1 && cur == tools) {
-				show_tools(0);	/* Home: out of Outils */
+				show_tools(0);	/* Home: out of Tools */
 				redraw = 1;
 				continue;
 			}
@@ -318,7 +322,7 @@ int main(void)
 		}
 		if (paused)
 			continue;
-		if (launch >= 0 && !cur[launch].argv[0]) {	/* Outils, or Retour */
+		if (launch >= 0 && !cur[launch].argv[0]) {	/* Tools, or Back */
 			show_tools(cur == tiles);
 			redraw = 1;
 		} else if (launch >= 0) {

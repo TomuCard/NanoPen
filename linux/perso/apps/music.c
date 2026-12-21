@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * musique: the iPod as a remote for the music of a phone, over Bluetooth
+ * music: the iPod as a remote for the music of a phone, over Bluetooth
  * (AVRCP). The phone keeps playing and keeps the sound: the iPod shows the
  * title, the artist and where the song is, and sends play / pause, next,
  * previous and the volume keys. Nothing to install on the phone (Android;
@@ -12,14 +12,14 @@
  * The Bluetooth side is btmedia (bt/btmedia.c, in the Bluetooth programs):
  * this app starts it with pipes, reads one line per change and writes one
  * command per touch. linux/docs/MUSIQUE.md says how to pair a phone and
- * what each screen means.
+ * what each screen means. The text is in lang/NANOPEN_LANG.txt (L_MUS_...).
  *
  *   touch   |<<  previous   >||  play / pause   >>|  next
  *           a swipe on the title: left next, right previous
  *   keys    Play/Pause: play / pause   Volume + / -: the phone's volume
  *           Home: back to the home screen (the phone stays linked)
  *
- * For tests: lines written to the FIFO /tmp/musique.test, if it is there
+ * For tests: lines written to the FIFO /tmp/music.test, if it is there
  * when the app starts, are taken as lines from btmedia (screenshots in
  * NanoEmu, which has no Bluetooth).
  */
@@ -32,7 +32,7 @@
 #include "ui.h"
 
 #define BTMEDIA   "/tmp/bt/bin/btmedia"
-#define TEST_FIFO "/tmp/musique.test"
+#define TEST_FIFO "/tmp/music.test"
 
 #define C_BG     0xff0d1117u
 #define C_BAR    0xff161b22u
@@ -146,21 +146,21 @@ static int para(int y, const char *s, int sc, uint32_t c, int lines)
 
 static void draw_linked(void)
 {
-	char a[16], b[16], l[96];
+	char a[16], b[16], l[160];
 	unsigned long p = now_pos();
 	int w, y;
 
 	if (toast[0] && ui_ms() < toast_until) {
 		line_c(34, toast, 1, C_ACCENT);
 	} else {
-		snprintf(l, sizeof(l), "%s", playing ? "Lecture" : "En pause");
-		ui_text(8, 34, player[0] ? player : phone[0] ? phone : "Téléphone", 1, C_DIM,
+		snprintf(l, sizeof(l), "%s", playing ? L_MUS_PLAYING : L_MUS_PAUSED);
+		ui_text(8, 34, player[0] ? player : phone[0] ? phone : L_MUS_PHONE, 1, C_DIM,
 			VW - 24 - ui_text_w(l, 1));
 		ui_text(VW - 8 - ui_text_w(l, 1), 34, l, 1, playing ? C_ACCENT : C_DIM, 0);
 	}
 	if (newphone[0] && ui_ms() - newphone_at < 30000) {
 		/* in the cover's place for 30 s: the address to keep */
-		y = ART_Y + 16 + para(ART_Y + 16, "Au prochain démarrage, dans .env :", 1, C_ACCENT, 2);
+		y = ART_Y + 16 + para(ART_Y + 16, L_MUS_KEEP_NEXT, 1, C_ACCENT, 2);
 		line_c(y + 8, "NANOPEN_PHONE=", 1, C_ACCENT);
 		line_c(y + 22, newphone, 1, C_ACCENT);
 	} else {
@@ -169,8 +169,8 @@ static void draw_linked(void)
 	}
 	y = ART_Y + ART_S + 14;
 	if (!title[0] && !artist[0]) {
-		line_c(y, "Rien en cours", 2, C_TEXT);
-		para(y + 28, "Lance la musique sur le téléphone, ou touche lecture.", 1, C_DIM, 2);
+		line_c(y, L_MUS_NOTHING, 2, C_TEXT);
+		para(y + 28, L_MUS_NOTHING_NOTE, 1, C_DIM, 2);
 	} else {
 		para(y, title, 2, C_TEXT, 2);
 		line_c(y + 52, artist, 1, C_DIM);
@@ -178,7 +178,7 @@ static void draw_linked(void)
 	}
 	/* where the song is, only when the phone gives the song's length: to a
 	 * device that is not its audio output, Android may give 0 and
-	 * "paused" whatever plays (seen with an Android phone) */
+	 * "paused" whatever plays (seen with an Android phone, Dec 2026) */
 	if (duration) {
 		ui_round(8, 274, VW - 16, 6, 3, C_TRACK);
 		w = (int)((unsigned long long)(VW - 16) * p / duration);
@@ -194,55 +194,55 @@ static void draw_linked(void)
 		icon(i, 0xffffffffu);
 	}
 	/* the keys need HID (bt/btmedia.c): say how to get it */
-	if (hid == 0)
-		para(BY + BH + 12, "Pour pause, suivant et volume : sur le téléphone, Bluetooth, "
-		     "iPod nano, Connecter.", 1, C_DIM, 4);
-	else if (hid == -2)
-		para(BY + BH + 12, "Touches indisponibles : voir /tmp/btmedia.log", 1, C_DIM, 3);
+	if (hid == 0) {
+		snprintf(l, sizeof(l), L_MUS_HID_HOWTO, bt_name);
+		para(BY + BH + 12, l, 1, C_DIM, 4);
+	} else if (hid == -2) {
+		para(BY + BH + 12, L_MUS_HID_NONE, 1, C_DIM, 3);
+	}
 }
 
 static void draw_waiting(void)
 {
-	char b1[96] = "", b2[96] = "";
+	char b1[96] = "", b2[128] = "";
 	const char *big = "", *l1 = "", *l2 = "", *l3 = "";
 	int y;
 
 	switch (state) {
 	case STARTING:
-		big = "Bluetooth...";
-		l1 = "Mise en route, 1 minute au plus.";
+		big = L_BT_STARTING;
+		l1 = L_BT_STARTING_NOTE;
 		break;
 	case NO_BT:
-		big = "Pas de Bluetooth";
-		l1 = "Voir Outils, Test BT.";
+		big = L_NO_BT;
+		l1 = L_NO_BT_NOTE;
 		break;
 	case NOPHONE:
-		big = "Associe ton téléphone";
-		l1 = "Sur le téléphone : Réglages, Bluetooth, associer un appareil,";
-		snprintf(b1, sizeof(b1), "puis \"%s\".", bt_name);
+		big = L_MUS_PAIR;
+		l1 = L_MUS_PAIR_STEP;
+		snprintf(b1, sizeof(b1), L_MUS_PAIR_THEN, bt_name);
 		l2 = b1;
 		if (visible == 0)
-			snprintf(b2, sizeof(b2), "Visible tant que l'app est ouverte. Code : %s", pin);
+			snprintf(b2, sizeof(b2), L_MUS_VISIBLE_OPEN, pin);
 		else if (visible > 0)
-			snprintf(b2, sizeof(b2), "Visible %d min. Code s'il en demande un : %s",
-				 (visible + 59) / 60, pin);
+			snprintf(b2, sizeof(b2), L_MUS_VISIBLE_MIN, (visible + 59) / 60, pin);
 		l3 = b2;
 		break;
 	case CONNECTING:
-		big = "Connexion...";
+		big = L_MUS_CONNECTING;
 		l1 = phone;
-		l2 = "Le Bluetooth du téléphone doit être allumé.";
+		l2 = L_MUS_CONNECTING_NOTE;
 		break;
 	case PAIRING:
-		big = "Association...";
+		big = L_MUS_PAIRING;
 		l1 = phone;
-		l2 = "Accepte la demande sur le téléphone.";
+		l2 = L_MUS_PAIRING_NOTE;
 		break;
 	case FAILED:
-		big = "Pas de liaison";
+		big = L_MUS_FAILED;
 		l1 = phone;
 		l2 = info;
-		l3 = "Nouvel essai toutes les 15 secondes.";
+		l3 = L_MUS_RETRY;
 		break;
 	}
 	y = 80 + para(80, big, 2, C_TEXT, 2) + 20;
@@ -250,7 +250,7 @@ static void draw_waiting(void)
 	y += para(y, l2, 1, C_DIM, 3) + 6;
 	para(y, l3, 1, C_DIM, 3);
 	if (newphone[0]) {
-		y = 300 + para(300, "Pour le retrouver au prochain démarrage, dans .env :", 1, C_DIM, 2);
+		y = 300 + para(300, L_MUS_KEEP_FIND, 1, C_DIM, 2);
 		line_c(y + 6, "NANOPEN_PHONE=", 1, C_ACCENT);
 		line_c(y + 20, newphone, 1, C_ACCENT);
 	}
@@ -260,8 +260,8 @@ static void draw(void)
 {
 	ui_rect(0, 0, VW, VH, C_BG);
 	ui_rect(0, 0, VW, 24, C_BAR);
-	ui_text(8, 8, "Musique", 1, C_TEXT, 0);
-	ui_text(VW - 8 - ui_text_w("Home : retour", 1), 8, "Home : retour", 1, C_DIM, 0);
+	ui_text(8, 8, L_MUS_TITLE, 1, C_TEXT, 0);
+	ui_text(VW - 8 - ui_text_w(L_BACK_HINT, 1), 8, L_BACK_HINT, 1, C_DIM, 0);
 	if (state == LINKED)
 		draw_linked();
 	else
@@ -400,7 +400,7 @@ static void send_cmd(const char *c, const char *shown)
 	int n = snprintf(l, sizeof(l), "%s\n", c);
 
 	if (state != LINKED || to_helper < 0 || write(to_helper, l, n) != n) {
-		snprintf(toast, sizeof(toast), "Pas de téléphone relié");
+		snprintf(toast, sizeof(toast), "%s", L_MUS_NO_PHONE);
 	} else {
 		snprintf(toast, sizeof(toast), "%s", shown);
 		/* shown at once; the phone confirms (or not) a moment later */
@@ -411,7 +411,7 @@ static void send_cmd(const char *c, const char *shown)
 		}
 	}
 	toast_until = ui_ms() + 1500;
-	printf("musique: %s\n", c);
+	printf("music: %s\n", c);
 	fflush(stdout);
 }
 
@@ -439,7 +439,7 @@ static int hit(int x, int y)
 static void button(int i)
 {
 	static const char *const cmd[] = { "prev", "toggle", "next" };
-	static const char *const shown[] = { "Précédent", "Lecture / pause", "Suivant" };
+	static const char *const shown[] = { L_MUS_PREV, L_MUS_TOGGLE, L_MUS_NEXT };
 
 	send_cmd(cmd[i], shown[i]);
 }
@@ -452,7 +452,7 @@ int main(void)
 
 	signal(SIGPIPE, SIG_IGN);
 	if (ui_open() < 0 || (ts = ui_input("touch")) < 0) {
-		fprintf(stderr, "musique: no screen or touch\n");
+		fprintf(stderr, "music: no screen or touch\n");
 		return 1;
 	}
 	keys = ui_input("buttons");
@@ -461,16 +461,16 @@ int main(void)
 		ioctl(tty, KDSETMODE, KD_GRAPHICS);
 	read_env();
 	test = open(TEST_FIFO, O_RDWR | O_NONBLOCK | O_CLOEXEC);
-	printf("musique: ready\n");
+	printf("music: ready\n");
 	fflush(stdout);
 	draw();
 	if (test < 0) {
 		if (!bluetooth_on() || access(BTMEDIA, X_OK) || (hfd = start_helper()) < 0) {
 			state = NO_BT;
-			printf("musique: no Bluetooth\n");
+			printf("music: no Bluetooth\n");
 		} else {
 			state = CONNECTING;
-			printf("musique: btmedia started\n");
+			printf("music: btmedia started\n");
 		}
 		fflush(stdout);
 	}
@@ -489,7 +489,7 @@ int main(void)
 			hfd = -1;
 			stop_helper();
 			state = NO_BT;	/* btmedia ended: Bluetooth went off */
-			printf("musique: btmedia ended\n");
+			printf("music: btmedia ended\n");
 			fflush(stdout);
 		}
 		if (test >= 0 && p[3].revents)
@@ -499,11 +499,11 @@ int main(void)
 				continue;
 			if (e.code == KEY_HOME && e.value == 1) {
 				stop_helper();
-				printf("musique: back\n");
+				printf("music: back\n");
 				return 0;
 			}
 			if (e.code == KEY_PLAYPAUSE && e.value == 1)
-				send_cmd("toggle", "Lecture / pause");
+				send_cmd("toggle", L_MUS_TOGGLE);
 			/* held: repeats, as on the phone */
 			if (e.code == KEY_VOLUMEUP)
 				send_cmd("volup", "Volume +");

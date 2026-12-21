@@ -9,8 +9,8 @@ class ProtoTest {
     @Test
     fun aPlainLine() {
         assertEquals(
-            "{\"app\":\"WhatsApp\",\"title\":\"Alice\",\"text\":\"On part à 8 h ?\",\"time\":\"14:32\"}\n",
-            Proto.line("WhatsApp", "Alice", "On part à 8 h ?", "14:32"),
+            "{\"app\":\"WhatsApp\",\"title\":\"Alice\",\"text\":\"Café at 8?\",\"time\":\"14:32\"}\n",
+            Proto.line("WhatsApp", "Alice", "Café at 8?", "14:32"),
         )
     }
 

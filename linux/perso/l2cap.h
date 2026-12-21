@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /*
  * l2cap.h: one Bluetooth L2CAP channel to another device, for the personal
- * programs (tools/btlink.c, apps/telecommande.c). "bt on" first.
+ * programs (tools/btlink.c, apps/remote.c). "bt on" first.
  *
  * A channel is a connection-oriented L2CAP channel in basic mode on a PSM
  * (a 16-bit number, odd, 0x1001 or more for a program without privileges

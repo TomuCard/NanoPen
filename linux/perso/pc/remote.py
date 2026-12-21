@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""The computer's side of the iPod's Telecommande app
-(perso/apps/telecommande.c): the buttons the iPod shows, and what each one
-starts on this computer. Linux, Python 3, nothing to install, no root.
+"""The computer's side of the iPod's Remote app (perso/apps/remote.c): the
+buttons the iPod shows, and what each one starts on this computer. Linux,
+Python 3, nothing to install, no root.
 
-  python3 perso/pc/telecommande.py [ADDRESS]
+  python3 perso/pc/remote.py [ADDRESS]
 
 ADDRESS is the iPod's Bluetooth address, as the app shows it while it waits;
 without it, the one an iPod has under Linux with its chip patch. Leave it
@@ -32,11 +32,11 @@ from datetime import datetime
 # Button on the iPod -> command started on this computer. The order is the
 # order of the buttons, top to bottom.
 COMMANDS = {
-    "Ouvrir Firefox": ["firefox"],
+    "Open Firefox": ["firefox"],
     "Volume +": ["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+"],
     "Volume -": ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"],
-    "Muet": ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"],
-    "Verrouiller": ["loginctl", "lock-session"],
+    "Mute": ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"],
+    "Lock": ["loginctl", "lock-session"],
 }
 
 IPOD = "20:78:A0:0A:AA:AA"      # every iPod under Linux with the chip patch
@@ -68,8 +68,7 @@ def serve(c, commands, env):
     say("buttons")
     for name in commands:
         say("button " + name)
-    plural = "s" if len(commands) > 1 else ""
-    say("status %d bouton%s reçu%s du PC" % (len(commands), plural, plural))
+    say("status %d button%s from the PC" % (len(commands), "" if len(commands) == 1 else "s"))
     running = []
     while True:
         ready, _, _ = select.select([c], [], [], 0.5)
@@ -79,8 +78,8 @@ def serve(c, commands, env):
                 continue
             running.remove((name, proc))
             if code:
-                log("échec : %s s'est terminé avec le code %d" % (name, code))
-                say("status %s : échec sur le PC (code %d)" % (name, code))
+                log("failed: %s ended with code %d" % (name, code))
+                say("status %s: failed on the PC (code %d)" % (name, code))
         if not ready:
             continue
         msg = c.recv(4096)
@@ -88,22 +87,22 @@ def serve(c, commands, env):
             return
         text = msg.decode("utf-8", "replace")
         if not text.startswith("press "):
-            log("message ignoré : %r" % text[:60])
+            log("message ignored: %r" % text[:60])
             continue
         name = text[6:]
         if name not in commands:
-            log("bouton inconnu, rien lancé : %r" % name[:60])
-            say("status %s : inconnu du PC" % name[:40])
+            log("unknown button, nothing started: %r" % name[:60])
+            say("status %s: unknown to the PC" % name[:40])
             continue
-        log("bouton : %s -> %s" % (name, " ".join(commands[name])))
+        log("button: %s -> %s" % (name, " ".join(commands[name])))
         try:
             running.append((name, subprocess.Popen(commands[name], start_new_session=True, env=env,
                                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                                    stderr=subprocess.DEVNULL)))
-            say("status %s : lancé sur le PC" % name)
+            say("status %s: started on the PC" % name)
         except OSError as e:
-            log("échec : %s" % e)
-            say("status %s : échec sur le PC" % name)
+            log("failed: %s" % e)
+            say("status %s: failed on the PC" % name)
 
 
 def main():
@@ -111,7 +110,7 @@ def main():
         sys.exit(__doc__)
     addr = sys.argv[1] if len(sys.argv) == 2 else IPOD
     env = session_env()
-    log("%d bouton(s) ; appel de l'iPod %s toutes les %d s (Ctrl+C pour arrêter)" %
+    log("%d button(s); calling the iPod %s every %d s (Ctrl+C to stop)" %
         (len(COMMANDS), addr, RETRY_S))
     why = None
     while True:
@@ -122,19 +121,19 @@ def main():
             c.close()
             if e.errno != why:
                 why = e.errno
-                log("l'iPod répond, mais l'app Télécommande n'y est pas ouverte"
+                log("the iPod answers, but its Remote app is not open"
                     if why == errno.ECONNREFUSED else
-                    "pas d'iPod à portée avec le Bluetooth en marche (%s)" % (e.strerror or e))
+                    "no iPod in reach with Bluetooth on (%s)" % (e.strerror or e))
             time.sleep(RETRY_S)
             continue
         why = None
-        log("iPod connecté : boutons envoyés")
+        log("iPod connected: buttons sent")
         try:
             serve(c, COMMANDS, env)
         except OSError as e:
-            log("liaison perdue : %s" % (e.strerror or e))
+            log("link lost: %s" % (e.strerror or e))
         c.close()
-        log("iPod déconnecté")
+        log("iPod disconnected")
         time.sleep(1)
 
 

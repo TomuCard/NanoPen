@@ -21,7 +21,9 @@
 #   bt connect ADDR / bt disconnect [ADDR]
 #
 # Pairing keys live in /var/lib/bluetooth, in RAM: gone at restart. Nothing
-# is written to the iPod. The chip's patch file is read straight from
+# is written to the iPod. Those saved on its disk by the PC
+# (perso/pc/bt-keys.py, then make copy: iOS/nanopen-bt-keys.tar) come back
+# at the first "bt on" after a start. The chip's patch file is read straight from
 # /mnt/ipod/iOS (mounted read-only, never copied): the file itself,
 # bcm2076b1_patchram.hcd (perso/get-bt-patch.py reads it out of the iPod's
 # own system), or the one inside an iOS image there. Without it the chip
@@ -33,6 +35,7 @@ FWDIR=/tmp/btfw
 IMG=/tmp/btfw/ios
 HCD=usr/share/firmware/bluetooth/bcm2076b1_patchram.hcd
 PLAIN=bcm2076b1_patchram.hcd
+KEYS=nanopen-bt-keys.tar
 # Test only (tests/bt_emu.py): another folder of iOS images, as the test
 # volume cannot hold one with the patch file.
 IOSDIR=${BT_IOS_DIR:-/mnt/ipod/iOS}
@@ -219,6 +222,14 @@ on_now() {
     mkdir -p $RUN /run/dbus /var/lib/bluetooth /etc/bluetooth
     unpack || { rm -rf $BIN; say "could not unpack the Bluetooth programs (memory?)"; return 1; }
     [ -s /etc/machine-id ] || tr -d - < /proc/sys/kernel/random/uuid > /etc/machine-id
+    # the pairings saved on the iPod's disk, read before bluetoothd starts.
+    # Once a start of the iPod: after that, RAM has the latest (a phone
+    # paired again since a "bt off" keeps its new key).
+    if [ -f "$IOSDIR/$KEYS" ] && [ ! -e /var/lib/bluetooth/.restored ]; then
+        busybox tar -xf "$IOSDIR/$KEYS" -C /var/lib/bluetooth 2>/dev/null &&
+            say "pairings from iOS/$KEYS: $(busybox tar -tf "$IOSDIR/$KEYS" | grep -c '/info$')"
+        touch /var/lib/bluetooth/.restored
+    fi
     fw_find
     echo 1 > $EN || { say "could not turn the chip on"; fw_release; return 1; }
     if ! wait_for 15 test -e /sys/class/bluetooth/hci0; then
@@ -246,12 +257,14 @@ on_now() {
     # the name others see: NANOPEN_BT_NAME of .env (/etc/nanopen.env)
     NANOPEN_BT_NAME=
     NANOPEN_NOTIFS=1
+    NANOPEN_PHONE=
     [ -r /etc/nanopen.env ] && . /etc/nanopen.env
     [ -n "$NANOPEN_BT_NAME" ] && prop $HCI org.bluez.Adapter1 Alias string:"$NANOPEN_BT_NAME"
-    # the phone's notifications: btnotif waits for them as long as
-    # Bluetooth is on (bt/btnotif.c); its messages in /tmp/btnotif.log
+    # the phone's notifications: btnotif calls the phone, then waits for
+    # them as long as Bluetooth is on (bt/btnotif.c); its messages in
+    # /tmp/btnotif.log
     if [ "$NANOPEN_NOTIFS" != 0 ] && [ -x $BIN/btnotif ]; then
-        setsid $BIN/btnotif </dev/null >/tmp/btnotif.log 2>&1 &
+        NANOPEN_PHONE="$NANOPEN_PHONE" setsid $BIN/btnotif </dev/null >/tmp/btnotif.log 2>&1 &
     fi
     touch $RUN/on
     say "on"

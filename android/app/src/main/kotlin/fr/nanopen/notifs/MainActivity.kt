@@ -49,6 +49,8 @@ class MainActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    private fun text(s: Int, size: Float = 15f, bold: Boolean = false) = text(getString(s), size, bold)
+
     private fun text(s: String, size: Float = 15f, bold: Boolean = false) = TextView(this).apply {
         text = s
         textSize = size
@@ -56,10 +58,10 @@ class MainActivity : Activity() {
         setPadding(0, dp(4), 0, dp(4))
     }
 
-    private fun heading(s: String) = text(s, 17f, true).apply { setPadding(0, dp(16), 0, dp(4)) }
+    private fun heading(s: Int) = text(s, 17f, true).apply { setPadding(0, dp(16), 0, dp(4)) }
 
-    private fun button(s: String, go: () -> Unit) = Button(this).apply {
-        text = s
+    private fun button(s: Int, go: () -> Unit) = Button(this).apply {
+        setText(s)
         isAllCaps = false
         setOnClickListener { go() }
     }
@@ -71,49 +73,47 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(8))
         }
-        head.addView(text("Les notifications de ce téléphone s'affichent sur l'iPod nano (NanoPen, Linux), " +
-            "par Bluetooth."))
+        head.addView(text(R.string.intro))
 
-        head.addView(heading("1. Accès aux notifications"))
+        head.addView(heading(R.string.step_access))
         access = text("")
         head.addView(access)
-        head.addView(button("Ouvrir le réglage") {
+        head.addView(button(R.string.open_setting) {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         })
 
-        head.addView(heading("2. Permission Bluetooth"))
+        head.addView(heading(R.string.step_perm))
         perm = text("")
         head.addView(perm)
-        permButton = button("Autoriser") {
+        permButton = button(R.string.allow) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 1)
             }
         }
         head.addView(permButton)
 
-        head.addView(heading("3. L'iPod"))
-        head.addView(text("Les appareils associés à ce téléphone. Associe d'abord l'iPod (Bluetooth du " +
-            "téléphone, pendant que la tuile Musique de l'iPod est ouverte), puis choisis-le ici.", 13f))
+        head.addView(heading(R.string.step_ipod))
+        head.addView(text(R.string.ipod_help, 13f))
         devices = RadioGroup(this)
         head.addView(devices)
-        head.addView(button("Actualiser la liste") { showDevices() })
+        head.addView(button(R.string.refresh) { showDevices() })
 
-        head.addView(heading("État"))
+        head.addView(heading(R.string.state))
         state = text("", 15f, true)
         head.addView(state)
-        head.addView(button("Envoyer une notification d'essai") {
+        head.addView(button(R.string.send_test) {
             val time = SimpleDateFormat("HH:mm", Locale.ROOT).format(Date())
             Link.start(this)
-            Link.send(Proto.line("NanoPen", "Essai", "Si tu lis ceci sur l'iPod, tout marche. \uD83C\uDF89", time))
+            Link.send(Proto.line("NanoPen", getString(R.string.test_title), getString(R.string.test_text), time))
         })
 
-        head.addView(heading("Applis"))
+        head.addView(heading(R.string.apps))
         head.addView(CheckBox(this).apply {
-            text = "Ignorer les notifications silencieuses"
+            setText(R.string.skip_silent)
             isChecked = prefs.skipSilent
             setOnCheckedChangeListener { _, on -> prefs.skipSilent = on }
         })
-        head.addView(text("Décoche une appli pour que ses notifications restent sur le téléphone.", 13f))
+        head.addView(text(R.string.apps_help, 13f))
 
         list = ListView(this).apply {
             addHeaderView(head, null, false)
@@ -154,9 +154,9 @@ class MainActivity : Activity() {
         val me = ComponentName(this, NotifService::class.java).flattenToString()
         val on = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
             ?.split(':')?.contains(me) == true
-        access.text = if (on) "✔ Accordé." else "✘ Pas encore : ouvre le réglage, active « NanoPen Notifs »."
+        access.setText(if (on) R.string.access_ok else R.string.access_no)
         val ok = Link.permitted(this)
-        perm.text = if (ok) "✔ Accordée." else "✘ Pas encore : « Appareils à proximité », pour parler à l'iPod."
+        perm.setText(if (ok) R.string.perm_ok else R.string.perm_no)
         permButton.visibility = if (ok) View.GONE else View.VISIBLE
     }
 
@@ -166,14 +166,14 @@ class MainActivity : Activity() {
         devices.removeAllViews()
         val adapter = getSystemService(BluetoothManager::class.java)?.adapter
         if (adapter == null || !Link.permitted(this)) {
-            devices.addView(text("(accorde d'abord la permission Bluetooth)", 13f))
+            devices.addView(text(R.string.need_perm, 13f))
             return
         }
         val bonded = adapter.bondedDevices.sortedBy { it.name ?: it.address }
         if (prefs.device == null) { // the first time: an iPod, if there is one
             bonded.firstOrNull { (it.name ?: "").contains("iPod", ignoreCase = true) }?.let { prefs.device = it.address }
         }
-        if (bonded.isEmpty()) devices.addView(text("(aucun appareil associé)", 13f))
+        if (bonded.isEmpty()) devices.addView(text(R.string.no_device, 13f))
         for (d in bonded) {
             val b = RadioButton(this).apply {
                 id = View.generateViewId()
@@ -194,7 +194,8 @@ class MainActivity : Activity() {
 
     private fun showState() {
         val n = Link.received
-        state.text = Link.status + if (n > 0) "\n$n notification(s) reçue(s) par l'iPod." else ""
+        state.text = (Link.status ?: getString(R.string.stopped)) +
+            if (n > 0) "\n" + resources.getQuantityString(R.plurals.received, n, n) else ""
     }
 
     /** the apps of the launcher, and the others seen posting: by name */

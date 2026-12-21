@@ -1,9 +1,14 @@
 # Développer une app
 
+> Les noms de tuiles cités ici sont ceux de l'iPod compilé en français
+> (`NANOPEN_LANG=fr` dans `linux/.env`). En anglais, la langue par défaut :
+> Réglages = Settings, Musique = Music, Télécom. = Remote,
+> Outils = Tools, Lien PC = PC link.
+
 Ce guide suffit pour écrire une app, l'essayer dans l'émulateur et la mettre
 sur l'iPod. Pour une app qui parle en Bluetooth, lis ensuite
-[BLUETOOTH.md](BLUETOOTH.md). Les limites sont regroupées dans
-[LIMITES.md](LIMITES.md).
+[BLUETOOTH.md](BLUETOOTH.md). Les limites sont dans le
+[README](../../README.fr.md#limites-à-garder-en-tête).
 
 Sommaire : [comment ça tourne](#1-comment-ça-tourne) ·
 [première app](#2-première-app-en-cinq-minutes) ·
@@ -28,7 +33,7 @@ iPod (son système d'origine + NanoApps)
                     quand il se termine, l'accueil revient
 ```
 
-- `linux.bin` (4,7 Mo) contient le noyau **et** tous les programmes (un
+- `linux.bin` (4,3 Mo) contient le noyau **et** tous les programmes (un
   « initramfs » dans le noyau). Changer une app, c'est refaire ce fichier.
 - Une app est un processus Linux ordinaire, écrit en **C**, lié
   **statiquement** avec musl. Elle dessine dans `/dev/fb0` et lit le tactile et
@@ -48,59 +53,76 @@ Les trois dossiers où tu poses un fichier, sans rien déclarer ailleurs :
 | `perso/tools/NOM.c` | `/bin/NOM` | un programme sans écran, pour le shell |
 | `perso/scripts/NOM` | `/bin/NOM` | un script shell |
 
-`perso/template/bonjour.c` est le modèle à copier pour une nouvelle app. Il
-est compilé à chaque `make perso`, pour être sûr qu'il compile encore, mais il
+`perso/template/hello.c` est le modèle à copier pour une nouvelle app. Il
+est compilé à chaque `make`, pour être sûr qu'il compile encore, mais il
 n'est **pas** dans `linux.bin` et n'a pas de tuile.
+
+Le texte qu'une app affiche n'est pas écrit dans son `.c` : il est dans
+`lang/en.txt` (l'anglais, la référence) et `lang/fr.txt`, une ligne
+`CLÉ = "texte"` par texte, et le C écrit `L_CLÉ`
+([§4](#les-textes-et-les-langues)).
 
 ## 2. Première app en cinq minutes
 
 Cette recette a été déroulée telle quelle (8 décembre 2026) : l'app s'ouvre
 dans l'émulateur, compte les appuis et revient à l'accueil avec Home.
 
-1. Copie le modèle et renomme-le :
+1. Copie le modèle et renomme-le, lui et ses textes :
 
    ```sh
-   cp perso/template/bonjour.c perso/apps/essai.c
-   sed -i 's/bonjour/essai/g; s/Bonjour/Essai/g' perso/apps/essai.c
+   cp perso/template/hello.c perso/apps/essai.c
+   sed -i 's/hello/essai/g; s/HELLO/ESSAI/g' perso/apps/essai.c
+   for f in lang/en.txt lang/fr.txt; do
+   	grep '^HELLO_' $f | sed 's/^HELLO_/ESSAI_/' > keys.tmp && cat keys.tmp >> $f
+   done; rm keys.tmp
    ```
 
-   Le commentaire en tête du fichier décrit le modèle : remplace-le par ce
-   que fait ton app.
+   Les lignes `ESSAI_...` sont maintenant à la fin des deux fichiers :
+   change leur texte. Le commentaire en tête du `.c` décrit le modèle :
+   remplace-le par ce que fait ton app.
 
 2. Ajoute sa tuile au tableau `tiles[]` de `perso/home.c`, avant la ligne
-   « Outils » :
+   des outils (`L_HOME_TOOLS`) :
 
    ```c
-   	{ "Essai", "ma 1re app", 0x03, 0xff9a6700u, { "/apps/essai", NULL } },
+   	{ L_HOME_ESSAI, L_HOME_ESSAI_HINT, 0x03, 0xff9a6700u, { "/apps/essai", NULL } },
    ```
 
-3. Compile (11 secondes une fois la première compilation faite) :
+   et son nom dans `lang/en.txt` et `lang/fr.txt` :
+
+   ```
+   HOME_ESSAI           = "Essai"
+   HOME_ESSAI_HINT      = "ma 1re app"
+   ```
+
+3. Compile (une dizaine de secondes une fois la première compilation faite) :
 
    ```sh
-   make perso
+   make
    ```
 
 4. Regarde-la tourner ([§10](#10-essayer-dans-lémulateur)) :
 
    ```sh
-   make perso-run EMU_ARGS="-vnc 127.0.0.1:5"
+   make run EMU_ARGS="-vnc 127.0.0.1:5"
    ```
 
    puis ouvre un visionneur VNC sur `127.0.0.1:5905`. La tuile est sur la
    liste de l'accueil, en bas (fais défiler du doigt, ou flèche bas du clavier
    = Volume −, puis Espace = Lecture pour l'ouvrir).
 
-5. Mets-la sur l'iPod : [INSTALLATION.md](INSTALLATION.md#5-copier-linux-sur-lipod).
+5. Mets-la sur l'iPod : `make copy` ([README](../../README.fr.md#la-copie)).
 
 ## 3. Le squelette d'une app
 
-`perso/template/bonjour.c` (une centaine de lignes) est le modèle complet :
+`perso/template/hello.c` (une centaine de lignes) est le modèle complet :
 un titre, un bouton qui compte les appuis, le nom du dernier bouton pressé.
 
-<img src="img/bonjour.png" width="400" alt="L'app modèle Bonjour">
+<img src="img/hello.png" width="240" alt="L'app modèle, iPod en français">
 
 Voici son ossature ; ce bloc compile tel quel si tu le poses dans
-`perso/apps/` :
+`perso/apps/` (le texte y est écrit en dur pour faire court ; une vraie app
+le prend dans `lang/`, comme `hello.c`) :
 
 ```c
 // SPDX-License-Identifier: GPL-2.0
@@ -167,7 +189,7 @@ Ce qu'il faut retenir :
   la batterie fond. Pour une animation ou une horloge, donne un délai à
   `poll()` (en millisecondes) au lieu de `-1`, et sers-toi de `ui_ms()`.
 - **Home doit quitter.** C'est à l'app de le faire (`return 0`). Si elle ne
-  le fait pas, il reste l'appui d'une seconde sur Power, que l'accueil gère
+  le fait pas, il reste Home tenu une seconde, que l'accueil gère
   lui-même ([§5](#5-le-tactile-et-les-boutons)).
 - **`printf("nom: ...")` + `fflush(stdout)`** à chaque moment utile : c'est ce
   que les tests attendent ([§12](#12-écrire-un-test)), et c'est ton journal
@@ -211,15 +233,34 @@ orange.
 L'écran est étroit : un texte de plus d'une ligne passe par `ui_text_wrap()`.
 
 Les chaînes sont en UTF-8. Lettres accentuées affichées : `é è ê ë à á â ä å
-ç í ì î ï ñ ó ò ô ö ú ù û ü ÿ É Ç Ä Å Ö Ü Ñ ß æ Æ`, plus `« » °`. Tout autre
-caractère hors ASCII devient `?` : pas de `œ`, pas de `À È Ê`, pas
+ç í ì î ï ñ ó ò ô ö ú ù û ü ÿ É Ç Ä Å Ö Ü Ñ ß æ Æ`, plus `« » ° · £ •`. Tout
+autre caractère hors ASCII devient `?` : pas de `œ`, pas de `À È Ê`, pas
 d'apostrophe courbe `’` ni de `…` (écris `'` et `...`).
+
+### Les textes et les langues
+
+Tout ce que l'iPod affiche est dans `lang/` : `lang/en.txt` (l'anglais, la
+référence, avec en tête le mode d'emploi) et `lang/fr.txt`. La langue se
+choisit à la compilation, `NANOPEN_LANG=fr` dans `linux/.env` (anglais
+sinon) ; on ne la change pas sur l'iPod. `make` lance `tools/lang.py`, qui
+fait de la langue choisie `build/lang.h` (une ligne
+`#define L_CLÉ "texte"` par clé, inclus par `ui.h`) et `/etc/nanopen-lang`
+(les clés `SH_`, pour les scripts).
+
+- Un texte de plus : une ligne `CLÉ = "texte"` dans `lang/en.txt`, la même
+  traduite dans `lang/fr.txt`, puis `L_CLÉ` dans le C.
+- Une clé absente d'une langue affiche le texte anglais (`make` le dit) ; un
+  `%s` ou un `%d` doit rester, dans le même ordre (sinon `make` refuse) ; une
+  lettre que la police ne sait pas dessiner donne un avertissement.
+- `python3 tools/lang.py --check` vérifie tous les fichiers sans rien écrire.
+- Une nouvelle langue : copie `lang/en.txt` en `lang/XX.txt`, traduis entre
+  les guillemets, `NANOPEN_LANG=XX` dans `.env`, `make`.
 
 **Icônes** : la police contient 256 dessins (code page 437). `ui_glyph()` les
 affiche par leur code, et c'est aussi ce code qu'on donne à une tuile. Le code
 se lit ligne puis colonne : le cœur est `0x03`, la note de musique `0x0e`.
 
-![Les 256 caractères de la police](img/glyphes.png)
+<img src="img/glyphs.png" width="240" alt="Les 256 caractères de la police">
 
 ## 5. Le tactile et les boutons
 
@@ -239,8 +280,8 @@ quand elle rend `1`, `t.x` et `t.y` sont la position dans le repère de l'écran
 
 Convention des apps de ce dépôt : un bouton s'active **au lever du doigt, s'il
 est encore sur le bouton où il s'est posé** (voir `in_button()` dans
-`perso/template/bonjour.c`). Dans une app, un glissement horizontal de plus de
-48 points tourne la page (voir `perso/apps/telecommande.c`) ; à l'accueil, un
+`perso/template/hello.c`). Dans une app, un glissement horizontal de plus de
+48 points tourne la page ; à l'accueil, un
 glissement vertical fait défiler la liste.
 
 `ui_drain(fd)` jette ce qui attend dans un descripteur : à appeler après une
@@ -269,7 +310,7 @@ Deux gestes ne sont pas à toi :
 **Un menu dans ton app** : `ui.h` a une liste verticale toute faite,
 `struct ui_list`, celle de l'accueil, de Réglages et de Télécom. Elle gère le
 défilement au doigt, la surbrillance avec Volume + / −, et rend la ligne
-ouverte (tape ou Lecture/pause). Exemple complet : `perso/apps/telecommande.c`.
+ouverte (tape ou Lecture/pause). Exemple complet : `perso/apps/remote.c`.
 
 ```c
 static struct ui_list list = { 3, 0, 0, -1, 24, VH, 0, 0, 0 };	/* 3 lignes, de y 24 au bas */
@@ -292,12 +333,12 @@ L'accueil est une liste verticale, une ligne par app (comme les menus des
 anciens iPod). Une app, c'est une ligne du tableau `tiles[]` de `perso/home.c` :
 
 ```c
-	{ "Essai", "ma 1re app", 0x03, 0xff9a6700u, { "/apps/essai", NULL } },
+	{ L_HOME_ESSAI, L_HOME_ESSAI_HINT, 0x03, 0xff9a6700u, { "/apps/essai", NULL } },
 ```
 
 | Champ | Contrainte |
 |---|---|
-| nom | **11 caractères** au plus (au-delà il est coupé) |
+| nom | **10 caractères** au plus (au-delà il est coupé) ; une clé de `lang/` (`L_HOME_...`), ou un texte entre guillemets s'il ne change pas avec la langue |
 | sous-titre | 21 caractères au plus, sous le nom |
 | icône | un code de la table du [§4](#4-lécran) |
 | couleur | `0xffRRGGBB` |
@@ -308,30 +349,24 @@ liste défile : glisse le doigt vers le haut ou le bas, ou déplace la
 surbrillance avec Volume + / − et ouvre avec Lecture/pause. Une barre fine, à
 droite, montre où on en est.
 
-La dernière ligne, **Outils**, ouvre une seconde liste, `tools[]` (même
-format) : les outils Bluetooth dont on se sert moins (Test BT, Lien PC,
-Mobile). Une app peu utilisée peut y aller. Une ligne dont la commande est
-`{ NULL }` change de liste (« Outils », « Retour ») ; Home revient aussi à
-l'accueil.
+La dernière ligne, **Outils** (**Tools**), ouvre une seconde liste, `tools[]`
+(même format) : le Shell et les outils Bluetooth dont on se sert moins (Test
+BT, Lien PC, Mobile). Une app peu utilisée peut y aller. Une ligne dont la
+commande est `{ NULL }` change de liste (Outils, Retour) ; Home revient
+aussi à l'accueil.
 
-**Retirer une app** : supprime sa ligne de `tiles[]` (ou `tools[]`), et son fichier
-`perso/apps/NOM.c` si c'est une app de ce dépôt. Pour un programme du projet
-d'origine, ajoute son nom à `PERSO_DROP` dans `perso/perso.mk` : il n'est plus
-mis dans `linux.bin`. C'est le cas de `paint` (dessin au doigt) et de `story`
-(petits contes générés), qui avaient leur tuile et ne sont plus dans ce
-bundle ; pour en remettre un, retire son nom de `PERSO_DROP` et rends-lui une
-tuile.
+**Retirer une app** : supprime sa ligne de `tiles[]` (ou `tools[]`), son
+fichier `perso/apps/NOM.c` et ses clés dans `lang/`.
 
 **Tuile qui lance un script ou une commande** : passe par `term`, le terminal
-à l'écran avec son clavier.
+à l'écran avec son clavier, avec la macro `TERM_TILE` de `perso/home.c`.
 
 ```c
-	{ "Infos", "du système", '?', 0xff57606au,
-	  { "term", "sh", "-c", "mon-script; printf '\\nPlay ou Home : retour\\n'; read x", NULL } },
+	{ L_HOME_INFOS, L_HOME_INFOS_HINT, '?', 0xff57606au, TERM_TILE("mon-script") },
 ```
 
-Le `read x` final garde le résultat à l'écran jusqu'à ce qu'on appuie sur Play
-ou Home. `term` affiche 30 colonnes sur 29 lignes au-dessus du clavier (davantage
+Après le script, la tuile affiche « Play ou Home : retour » et garde le
+résultat à l'écran jusqu'à ce qu'on appuie sur Play ou Home. `term` affiche 30 colonnes sur 29 lignes au-dessus du clavier (davantage
 clavier caché, d'un appui court sur Power), **un caractère par octet : pas
 d'accents** dans ce que le script affiche.
 
@@ -346,8 +381,13 @@ d'accents** dans ce que le script affiche.
 
 Les commandes disponibles dans un script sont celles de BusyBox 1.37 (`sh`,
 `awk`, `sed`, `grep`, `dd`, `base64`, `sha256sum`, `devmem`, `ps`, `killall`…),
-plus les programmes du dépôt : `bt`, `play`, `vol`, `music`, `term`, `llm`,
-`usbserial`. Il n'y a ni Python ni aucun autre langage sur l'iPod.
+plus les programmes du dépôt : `bt`, `btlink`, `btping`, `term`, `settings`,
+`usbserial`, `nano-shot`. Il n'y a ni Python ni aucun autre langage sur
+l'iPod.
+
+Un script qui affiche du texte le prend dans `/etc/nanopen-lang` (les clés
+`SH_` de `lang/`, sans accents : `term` n'affiche que l'ASCII) : voir
+`perso/scripts/bt-test`.
 
 ## 8. Ce qu'une app peut utiliser
 
@@ -358,8 +398,8 @@ plus les programmes du dépôt : `bt`, `play`, `vol`, `music`, `term`, `llm`,
 | Garder des données | **Impossible.** Aucune écriture sur l'iPod n'est compilée dans le noyau. Ce qui doit durer part vers le PC en Bluetooth. |
 | Heure | `time()` et `date` donnent l'heure réelle en UTC : le noyau lit l'horloge de l'iPod au démarrage (vu dans l'émulateur ; pas contrôlé sur l'iPod). Pas de fuseau horaire. |
 | Bluetooth | des sockets L2CAP vers un PC : [BLUETOOTH.md](BLUETOOTH.md). |
-| Son | la prise casque seulement (pas de haut-parleur), plafonnée à −20 dB par le noyau. `play FICHIER` joue un WAV, un MP3 ou un M4A ; `play -t 440 1` un son de test. Depuis le C : `sound/nanosnd.h` (ajoute `-Isound` à `PERSO_CC` dans `perso/perso.mk`). **Pas essayé depuis une app de `perso/`.** |
-| Lancer une commande | `system()` et `popen()` marchent (`telecommande.c` lance `bt on` ainsi). |
+| Son | la prise casque seulement (pas de haut-parleur), plafonnée à −20 dB par le noyau. `play FICHIER` joue un WAV, un MP3 ou un M4A ; `play -t 440 1` un son de test. Depuis le C : `sound/nanosnd.h` (ajoute `-Isound` à `PERSO_CC` dans le `Makefile`). **Pas essayé depuis une app de `perso/`.** |
+| Lancer une commande | `system()` et `popen()` marchent (`remote.c` lance `bt on` ainsi). |
 | Réseau | aucun : pas de Wi-Fi sur l'iPod, et l'USB ne sert qu'à la console série. |
 | Registres du matériel | `devmem ADRESSE` dans un shell (`/dev/mem` est dans ce bundle). À manier en sachant ce qu'on fait. |
 
@@ -369,13 +409,14 @@ la luminosité, l'accéléromètre. L'écran reste allumé tant que Linux tourne
 ## 9. Compiler
 
 ```sh
-make perso        # -> build/perso/linux-perso.bin
+make              # -> build/linux.bin
 ```
 
 - Tous les fichiers de `perso/apps/`, `perso/tools/` et `perso/scripts/` sont
   pris automatiquement.
 - **Une app = un seul fichier `.c`.** Elle peut inclure des en-têtes de
-  `perso/` (comme `l2cap.h`) et d'`initramfs/` (`ui.h`). Pour une app en
+  `perso/` (comme `l2cap.h`) et d'`initramfs/` (`ui.h`, qui inclut
+  `lang.h`). Pour une app en
   plusieurs fichiers, mets le code partagé dans un `.h` en fonctions
   `static`, comme `ui.h` et `l2cap.h`.
 - Options : `-O2 -Wall -Wextra`. Garde zéro avertissement.
@@ -384,7 +425,7 @@ make perso        # -> build/perso/linux-perso.bin
 - Une option du noyau en plus : une ligne dans `perso/perso.config` (ajouté à
   `kernel/nano7.config`).
 - Un argument de démarrage du noyau en plus :
-  `make perso PERSO_ARGS=nano7_bt.tx_dma=0`.
+  `make PERSO_ARGS=nano7_bt.tx_dma=0`.
 - Première compilation complète : environ 7 minutes et demie sur le PC de
   développement, téléchargements non compris (musl, BusyBox, les programmes
   Bluetooth, le noyau). Ensuite : une dizaine de secondes après un changement
@@ -392,10 +433,12 @@ make perso        # -> build/perso/linux-perso.bin
 
 ## 10. Essayer dans l'émulateur
 
-Il faut NanoEmu : [INSTALLATION.md](INSTALLATION.md#3-lémulateur-pour-tester-sans-ipod).
+Il faut NanoEmu, installé comme dans le `INSTALLATION.md`
+d'[OSoniPodNano-perso](https://github.com/TomuCard/OSoniPodNano-perso)
+(dans `third_party/NanoEmu`, ou `NANOEMU=...`).
 
 ```sh
-make perso-run EMU_ARGS="-vnc 127.0.0.1:5"
+make run EMU_ARGS="-vnc 127.0.0.1:5"
 ```
 
 - **L'écran** : un visionneur VNC (Remmina, par exemple) sur `127.0.0.1:5905`.
@@ -403,7 +446,7 @@ make perso-run EMU_ARGS="-vnc 127.0.0.1:5"
   quart de tour.
 - **Le tactile** : la souris. **Les boutons** : `h` Home, `p` Power, espace
   Lecture/pause, flèches haut et bas pour Volume + et −.
-- **Le journal** : le terminal où tourne `make perso-run` montre la console de
+- **Le journal** : le terminal où tourne `make run` montre la console de
   Linux, donc les `printf` de tes apps.
 - **Taper une commande** dans le shell de Linux, depuis un autre terminal :
 
@@ -424,21 +467,21 @@ de plus. Pour une app Bluetooth, vois la porte de test du
 **Le cycle complet** (à chaque nouveau `linux.bin`) :
 
 1. sur l'iPod, Power 2 secondes : retour au système d'origine ;
-2. sur le PC : `./start remount` dans NanoApps, `make perso-copy`, `./start eject` ;
+2. sur le PC : `./start remount` dans NanoApps, `make copy`, `./start eject` ;
 3. sur l'iPod : la tuile Linux.
 
-Le détail est dans [INSTALLATION.md](INSTALLATION.md#5-copier-linux-sur-lipod).
+Le détail est dans le [README](../../README.fr.md#la-copie).
 
 **Le cycle court**, sans refaire `linux.bin` : `perso/pc/ipod.py` parle au
 Linux de l'iPod par le câble. Sur l'iPod : tuile Linux, **Réglages**,
-« USB serial console » sur On. Le PC voit alors un port série `/dev/ttyACM0`
+**Console** sur « on ». Le PC voit alors un port série `/dev/ttyACM0`
 (il faut être dans le groupe `dialout` et avoir `python3-serial`).
 
 ```sh
 python3 perso/pc/ipod.py log                  # le journal du noyau
 python3 perso/pc/ipod.py sh 'bt status' 'ps'  # des commandes dans un shell de l'iPod
-python3 perso/pc/ipod.py put build/perso/tools/btlink /tmp/btlink   # un fichier dans sa mémoire
-python3 perso/pc/ipod.py try build/perso/apps/essai   # envoie l'app et la lance à l'écran
+python3 perso/pc/ipod.py put build/tools/btlink /tmp/btlink   # un fichier dans sa mémoire
+python3 perso/pc/ipod.py try build/apps/essai   # envoie l'app et la lance à l'écran
 ```
 
 `try` envoie le programme dans `/tmp` (environ 2 Ko par seconde, soit une
@@ -467,62 +510,27 @@ l'iPod**.
 
 ## 12. Écrire un test
 
-`make perso-test` démarre le bundle dans l'émulateur, tape sur l'écran, appuie
-sur les boutons et vérifie ce que les programmes écrivent (15 vérifications,
-un peu plus d'une minute). Les captures d'écran sont dans
-`build/perso/test/shots/`. **Lance-le sur une machine au repos** : pendant une
-compilation, l'émulateur rate des appuis.
+NanoPen n'a pas gardé la suite de tests dans l'émulateur
+d'OSoniPodNano-perso (`make perso-test`, `tests/perso_emu.py`) : c'est là
+qu'il faut regarder pour taper sur l'écran et appuyer sur les boutons depuis
+un script Python. Ce qui sert ici :
 
-Un test pour ton app s'ajoute dans `tests/perso_emu.py`, avant le bloc
-`# bt` :
-
-```python
-    # essai
-    for _ in range(6):                   # Volume - : 6 lignes plus bas
-        e.button("down")
-    e.button("p")                        # Lecture : ouvre la ligne
-    if e.wait("essai: ready", 10):
-        e.tap((120, 178))                # son bouton, au milieu de l'écran
-        if e.wait("essai: 1", 5):
-            e.shot("11-essai")           # une capture d'écran
-            say("essai: counts a tap")
-        else:
-            bad("essai: no tap counted")
-        e.button("h", hold=0.4)          # Home
-        e.wait("home: back from /apps/essai", 10)
-    else:
-        bad("essai: did not start")
-    for _ in range(6):                   # Volume + : retour en haut
-        e.button("up")
-```
-
-| Outil | Rôle |
-|---|---|
-| `e.tap((x, y))` | une tape, dans le repère de l'écran (240 × 432, debout) |
-| `e.swipe(x0, x1, y)` | un glissement horizontal |
-| `e.button(k)` | un bouton : `"h"`, `"p"`, `"spc"`, `"up"`, `"down"` ; `hold=1.6` pour un appui long |
-| `e.wait(texte, secondes, n)` | attend que `texte` ait été écrit `n` fois (1 par défaut) |
-| `e.count(texte)` | combien de fois il l'a été |
-| `e.run(commande)` | une commande dans le shell de Linux ; rend ses lignes |
-| `e.shot(nom)` | une capture d'écran |
-| `home: select NOM` | ce que l'accueil écrit quand la surbrillance arrive sur une ligne |
-
-Le troisième argument de `e.wait` compte **depuis le démarrage** : si un texte
-a déjà pu être écrit plus tôt dans le test, attends-le une fois de plus
-(`n = e.count(texte)` avant l'action, puis `e.wait(texte, 5, n + 1)`). Remets la surbrillance sur la première ligne en sortant de ton bloc : la
-suite du test en part.
-
-**Une app Bluetooth** n'a pas de PC en face dans l'émulateur. La solution de
-`perso/apps/telecommande.c` : au démarrage, si la FIFO
-`/tmp/telecommande.test` existe, les lignes qu'on y écrit sont traitées comme
-des messages reçus du PC. Le test la crée (`e.run("mkfifo ...")`), y écrit, et
-vérifie l'écran. Le code qui traite un message est donc testé ; seul le
-transport radio ne l'est pas.
+- les `printf("nom: ...")` + `fflush(stdout)` de l'app, que `make run` et
+  `perso/pc/ipod.py try` affichent ;
+- **une porte de test pour une app Bluetooth**, qui n'a pas de PC ou de
+  téléphone en face dans l'émulateur. La solution de `perso/apps/remote.c` :
+  au démarrage, si la FIFO `/tmp/remote.test` existe, les lignes qu'on y
+  écrit sont traitées comme des messages reçus du PC
+  (`mkfifo /tmp/remote.test`, puis `echo 'button Essai' > /tmp/remote.test`
+  depuis le shell). `perso/apps/music.c` fait de même avec
+  `/tmp/music.test`. Le code qui traite un message est donc testé ; seul le
+  transport radio ne l'est pas.
 
 ## 13. Règles du dépôt
 
-- **Commentaires du code en anglais**, factuels, sans note personnelle ni
-  chemin propre à une machine. **Textes à l'écran en français.**
+- **Code et commentaires en anglais**, factuels, sans note personnelle ni
+  chemin propre à une machine. **Textes à l'écran dans `lang/`** : en
+  anglais dans `lang/en.txt`, traduits dans les autres.
 - Chaque fichier commence par sa licence : `// SPDX-License-Identifier:
   GPL-2.0` pour le C qui inclut `ui.h` (la police vient du noyau), `MIT` pour
   les scripts du PC.
@@ -535,10 +543,10 @@ transport radio ne l'est pas.
 
 ## 14. Avant de copier sur l'iPod
 
-- [ ] `make perso` sans avertissement ;
-- [ ] `make perso-test` : `perso: all passed` ;
+- [ ] `make` sans avertissement ;
+- [ ] `python3 tools/lang.py --check` sans erreur, et chaque nouveau texte
+      dans `lang/en.txt` et `lang/fr.txt` ;
 - [ ] l'app quitte avec Home, et rien ne tourne en boucle sans `poll()` ;
 - [ ] le nom de la ligne tient à l'écran (12 caractères environ) ;
 - [ ] toutes les couleurs commencent par `0xff` ;
-- [ ] pas d'accent hors de la liste du [§4](#4-lécran), et aucun dans un script
-      affiché par `term`.
+- [ ] pas d'accent hors de la liste du [§4](#4-lécran) (`make` prévient).

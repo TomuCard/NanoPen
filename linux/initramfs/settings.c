@@ -11,7 +11,8 @@
  *     connects / disconnects a paired one). Up to eight devices are
  *     listed, connected and paired ones first.
  * Everything is one vertical list (initramfs/ui.h, ui_list): a tap, or
- * Volume + / - then Play/pause, works the line. Home goes back.
+ * Volume + / - then Play/pause, works the line. Home goes back. The text
+ * is in lang/NANOPEN_LANG.txt (L_SET_...).
  */
 #include <errno.h>
 #include <poll.h>
@@ -195,30 +196,30 @@ static void draw(int busy)
 		int w = VW - 16 - 64;	/* beside the switch */
 
 		if (k == R_USB) {
-			name = "Console";
-			snprintf(usb, sizeof(usb), "câble USB : %s", s);
-			sub = b ? "patience..." : usb;
+			name = L_SET_CONSOLE;
+			snprintf(usb, sizeof(usb), L_SET_CONSOLE_SUB, s);
+			sub = b ? L_SET_WAIT : usb;
 			sw(y, on, b);
 		} else if (k == R_BT) {
-			name = "Bluetooth";
-			sub = b ? "en cours..." : bs;
+			name = L_SET_BT;
+			sub = b ? L_SET_BUSY : bs;
 			sw(y, bon, b);
 		} else if (k == R_SND) {
-			name = "Son casque";
-			sub = b ? "en cours..." : "plus de mémoire";
+			name = L_SET_SOUND;
+			sub = b ? L_SET_BUSY : L_SET_SOUND_SUB;
 			sw(y, bt_audio_on(), b);
 		} else if (k == R_SCAN) {
-			name = "Rechercher";
-			sub = b ? "recherche, 8 s..." : "appareils proches, 8 s";
+			name = L_SET_SCAN;
+			sub = b ? L_SET_SCANNING : L_SET_SCAN_SUB;
 			ui_glyph(VW - 18, y + 18, 0x10, 1, dim);
 			w = VW - 16 - 24;
 		} else {
 			struct btdev *d = &devs[k - R_DEV];
 			/* short words: the address is beside it */
-			const char *act = d->connected ? "Couper" : (d->paired ? "Connecter" : "Associer");
+			const char *act = d->connected ? L_SET_DISCONNECT : (d->paired ? L_SET_CONNECT : L_SET_PAIR);
 
 			name = d->name;
-			sub = b ? "en cours..." : d->addr;
+			sub = b ? L_SET_BUSY : d->addr;
 			ui_text(VW - 12 - ui_text_w(act, 1), y + 28, act, 1,
 				hi ? C_TEXT : d->connected ? C_ON : C_NOTE, 0);
 			w = VW - 32;
@@ -232,17 +233,16 @@ static void draw(int busy)
 		int y = LIST_Y + list.n * UI_ROW_H - list.scroll + 12;
 
 		if (!bon) {
-			y += ui_text_wrap(16, y, "Éteint. Le lien avec un PC en a besoin.", 1, C_DIM, VW - 32, 2);
-			y += ui_text_wrap(16, y, "Une fois allumé : Son, pour un casque.", 1, C_DIM, VW - 32, 2);
-			ui_text_wrap(16, y, "Associations gardées en mémoire vive seulement.", 1, C_DIM, VW - 32, 2);
+			y += ui_text_wrap(16, y, L_SET_OFF_NOTE1, 1, C_DIM, VW - 32, 2);
+			y += ui_text_wrap(16, y, L_SET_OFF_NOTE2, 1, C_DIM, VW - 32, 2);
+			ui_text_wrap(16, y, L_SET_OFF_NOTE3, 1, C_DIM, VW - 32, 2);
 		} else if (!ndevs) {
-			ui_text_wrap(16, y, bt_audio_on() ? "Rechercher, casque en mode association."
-						      : "Son : seulement pour un casque.", 1, C_DIM, VW - 32, 2);
+			ui_text_wrap(16, y, bt_audio_on() ? L_SET_SCAN_NOTE : L_SET_SOUND_NOTE, 1, C_DIM, VW - 32, 2);
 		}
 	}
 	ui_rect(0, 0, VW, LIST_Y, C_BAR);
-	ui_text(8, 8, "Réglages", 1, C_TEXT, 0);
-	ui_text(VW - 8 - ui_text_w("Home : retour", 1), 8, "Home : retour", 1, C_DIM, 0);
+	ui_text(8, 8, L_SET_TITLE, 1, C_TEXT, 0);
+	ui_text(VW - 8 - ui_text_w(L_BACK_HINT, 1), 8, L_BACK_HINT, 1, C_DIM, 0);
 	ui_rect(0, LIST_B, VW, VH - LIST_B, C_BG);
 	if (bt_note[0] || note[0]) {
 		const char *n = bt_note[0] ? bt_note : note;

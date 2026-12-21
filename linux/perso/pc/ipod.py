@@ -4,7 +4,7 @@
 serial console (initramfs/usbconsole): for work on an app on the real iPod
 without a new linux.bin each time.
 
-On the iPod: Linux tile, Réglages, "USB serial console" On, dock cable in
+On the iPod: Linux tile, Settings, "Console" on, dock cable in
 the computer. The computer then has one more serial port (/dev/ttyACM0 on
 Linux; the user must be in the group "dialout"). Needs pyserial (the Ubuntu
 package python3-serial).
@@ -58,7 +58,7 @@ class Ipod:
         try:
             self.s = serial.Serial(PORT, 115200, timeout=0.2)
         except (serial.SerialException, OSError) as e:
-            sys.exit("No iPod on %s (%s).\nOn the iPod: Linux tile, Réglages, USB serial console On, "
+            sys.exit("No iPod on %s (%s).\nOn the iPod: Linux tile, Settings, Console on, "
                      "cable in. PORT=... names another port." % (PORT, e))
         self.n = 0
 

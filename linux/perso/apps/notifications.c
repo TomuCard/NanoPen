@@ -8,9 +8,10 @@
  * phone up.
  *
  *   list     a tap, or Play/Pause on the highlighted line: the whole
- *            notification. Volume + / -: the highlight. "Effacer", tapped
+ *            notification. Volume + / -: the highlight. "Clear", tapped
  *            twice: the list is emptied. Home: back to the home screen.
  *   one      Volume + / -: the newer / older one. A tap or Home: the list.
+ * The text is in lang/NANOPEN_LANG.txt (L_NOT_...).
  */
 #include <errno.h>
 #include <poll.h>
@@ -32,7 +33,7 @@
 #define BAR_H   32
 #define LIST_Y  52		/* below the bar and the link's line */
 #define LIST_B  (VH - 28)
-#define CLR_X   (VW - 80)	/* "Effacer", in the bar */
+#define CLR_X   (VW - 80)	/* "Clear", in the bar */
 #define CLR_W   72
 #define CONFIRM_MS 3000
 
@@ -45,7 +46,7 @@ static int n;
 static struct ui_list list = { 0, 0, 0, -1, LIST_Y, LIST_B, 0, 0, 0 };
 static int open_one = -1;	/* the one shown whole, or -1: the list */
 static int btn_down;
-static unsigned long confirm_until;	/* "Effacer" tapped once: "Sûr ?" */
+static unsigned long confirm_until;	/* "Clear" tapped once: "Sure?" */
 static char link_state[40];	/* NOTIF_STATE's line, or "" */
 
 /* one field of a line of NOTIF_FILE, up to the next tab */
@@ -98,13 +99,13 @@ static void draw_link(void)
 
 	if (!strncmp(link_state, "linked", 6)) {
 		ui_round(12, 38, 8, 8, 4, C_ON);
-		ui_text(26, 38, "Téléphone relié", 1, C_TEXT, 0);
+		ui_text(26, 38, L_NOT_LINKED, 1, C_TEXT, 0);
 	} else if (link_state[0]) {
-		ui_text(12, 38, "En attente du téléphone", 1, C_DIM, 0);
+		ui_text(12, 38, L_NOT_WAITING, 1, C_DIM, 0);
 	} else if (stat("/tmp/bt/on", &st)) {
-		ui_text(12, 38, "Bluetooth éteint", 1, C_OFF, 0);
+		ui_text(12, 38, L_NOT_BT_OFF, 1, C_OFF, 0);
 	} else {
-		ui_text(12, 38, "Réception arrêtée", 1, C_OFF, 0);
+		ui_text(12, 38, L_NOT_STOPPED, 1, C_OFF, 0);
 	}
 	ui_rect(0, LIST_Y - 2, VW, 1, 0xff21262du);
 }
@@ -113,18 +114,17 @@ static void draw_empty(void)
 {
 	const char *why;
 	struct stat st;
+	int y = 130 + ui_text_wrap_c(VW / 2, 130, L_NOT_NONE, 2, C_TEXT, VW - 24, 2) + 14;
 
-	ui_text_wrap_c(VW / 2, 130, "Aucune notification", 2, C_TEXT, VW - 24, 2);
 	if (!strncmp(link_state, "linked", 6))
-		why = "Les prochaines s'afficheront ici, et quelques secondes en haut de l'écran.";
+		why = L_NOT_NONE_LINKED;
 	else if (link_state[0])
-		why = "Sur le téléphone : appli NanoPen Notifs, choisis iPod nano. Après un redémarrage "
-		      "de l'iPod, associe-le de nouveau (voir docs/NOTIFS.md).";
+		why = L_NOT_NONE_WAITING;
 	else if (stat("/tmp/bt/on", &st))
-		why = "Allume le Bluetooth : Réglages, Bluetooth.";
+		why = L_NOT_NONE_BT_OFF;
 	else
-		why = "btnotif ne tourne pas : voir /tmp/btnotif.log, ou NANOPEN_NOTIFS dans .env.";
-	ui_text_wrap_c(VW / 2, 180, why, 1, C_DIM, VW - 32, 8);
+		why = L_NOT_NONE_STOPPED;
+	ui_text_wrap_c(VW / 2, y, why, 1, C_DIM, VW - 32, 8);
 }
 
 static void draw_list(void)
@@ -148,19 +148,21 @@ static void draw_list(void)
 		draw_empty();
 	ui_rect(0, 0, VW, LIST_Y - 2, C_BG);	/* rows scrolled up under the bar */
 	ui_rect(0, 0, VW, BAR_H, C_BAR);
-	ui_text(8, 12, "Notifications", 1, C_TEXT, 0);
+	ui_text(8, 12, L_NOT_TITLE, 1, C_TEXT, CLR_X - 16);
 	if (n) {
 		int confirm = confirm_until && ui_ms() < confirm_until;
-		const char *b = confirm ? "Sûr ?" : "Effacer";
+		const char *b = confirm ? L_NOT_SURE : L_NOT_CLEAR;
+		int x = 8 + ui_text_w(L_NOT_TITLE, 1) + 8;
 
 		snprintf(count, sizeof(count), "%d", n);
-		ui_text(8 + ui_text_w("Notifications ", 1), 12, count, 1, C_DIM, 0);
+		if (x + ui_text_w(count, 1) <= CLR_X - 8)
+			ui_text(x, 12, count, 1, C_DIM, 0);
 		ui_round(CLR_X, 4, CLR_W, 24, 6, btn_down ? UI_PRESS : confirm ? C_OFF : C_BTN);
 		ui_text_c(CLR_X + CLR_W / 2, 12, b, 1, C_TEXT);
 	}
 	draw_link();
 	ui_rect(0, LIST_B, VW, VH - LIST_B, C_BG);
-	ui_text_c(VW / 2, VH - 18, "Home : retour", 1, C_DIM);
+	ui_text_c(VW / 2, VH - 18, L_BACK_HINT, 1, C_DIM);
 }
 
 static void draw_one(void)
@@ -176,8 +178,8 @@ static void draw_one(void)
 		y += ui_text_wrap(12, y, o->title, 2, C_TEXT, VW - 24, 4) + 8;
 	lines = (VH - 40 - y) / 12;
 	ui_text_wrap(12, y, o->text, 1, C_LIGHT, VW - 24, lines > 0 ? lines : 1);
-	ui_text_c(VW / 2, VH - 30, "Volume + / - : la suivante", 1, C_DIM);
-	ui_text_c(VW / 2, VH - 16, "Home ou toucher : la liste", 1, C_DIM);
+	ui_text_c(VW / 2, VH - 30, L_NOT_NEXT, 1, C_DIM);
+	ui_text_c(VW / 2, VH - 16, L_NOT_TO_LIST, 1, C_DIM);
 }
 
 static void draw(void)

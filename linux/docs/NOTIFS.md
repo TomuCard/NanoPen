@@ -1,5 +1,10 @@
 # Les notifications du téléphone sur l'iPod
 
+> Les noms de tuiles cités ici sont ceux de l'iPod compilé en français
+> (`NANOPEN_LANG=fr` dans `linux/.env`). En anglais, la langue par défaut :
+> Réglages = Settings, Musique = Music, Télécom. = Remote,
+> Outils = Tools, Lien PC = PC link.
+
 Une petite appli Android envoie chaque notification du téléphone à l'iPod
 par Bluetooth. L'iPod l'affiche **5 secondes en bannière** en haut de
 l'écran, par-dessus l'appli ouverte, et garde **les 20 dernières** dans la
@@ -45,9 +50,15 @@ NotificationListenerService                   btnotif (lancé par « bt on »)
   **associé** à l'iPod : le lien est chiffré. `btnotif` rend l'iPod
   **joignable** (il répond à qui appelle son adresse) sans le rendre visible
   à une recherche, comme le font déjà Télécom. et Lien PC.
+- **L'iPod appelle d'abord le téléphone.** Dès que son Bluetooth s'allume,
+  `btnotif` ouvre un court lien vers le téléphone (`NANOPEN_PHONE` de
+  `.env`, sinon chaque téléphone associé) : l'appli le voit et se relie
+  aussitôt. Pas de réponse (téléphone loin, éteint) : l'iPod attend, comme
+  sans cet appel.
 - **Le téléphone garde le lien ouvert.** S'il tombe (iPod éteint, hors de
   portée), l'appli rappelle après 5 s, puis 10, 20... jusqu'à 2 minutes, et
-  tout de suite à la notification suivante. Une notification envoyée sans
+  tout de suite à la notification suivante, quand l'iPod l'appelle, ou
+  quand le Bluetooth du téléphone se rallume. Une notification envoyée sans
   réponse « ok » repart à la connexion suivante ; 20 au plus attendent.
 - **Une ligne par notification**, en UTF-8, terminée par un saut de ligne :
 
@@ -212,12 +223,35 @@ USB : `python3 perso/pc/ipod.py sh 'cat /tmp/btnotif.log'`).
 
 ## Au prochain démarrage de l'iPod
 
-Linux ne garde pas les associations : l'iPod a oublié la clé, le téléphone
-non. L'appli affiche alors « iPod injoignable ». Refais l'étape 2 (Musique
-sur l'iPod, oublier puis associer sur le téléphone) ; l'appli se relie
-d'elle-même ensuite. Avec `NANOPEN_PHONE` dans `.env`
-([Musique](MUSIQUE.md#au-prochain-démarrage)), ouvrir Musique suffit :
-l'iPod redemande l'association, le téléphone l'accepte.
+Linux garde les associations en mémoire vive, et ne peut pas écrire sur le
+disque de l'iPod : à chaque démarrage, l'iPod a oublié la clé, le téléphone
+non. Le PC, lui, peut l'écrire. **Une fois**, le téléphone associé et Linux
+en marche (console USB sur « on ») :
+
+```sh
+cd NanoPen/linux
+python3 perso/pc/bt-keys.py            # -> build/nanopen-bt-keys.tar
+```
+
+Puis sur l'iPod Power 2 s (Volume + tenu, jusqu'à l'accueil de l'iPod), et
+`./start remount`, `make copy`, `./start eject` comme à
+l'[étape 3](#3-mettre-lipod-à-jour). `make copy` dépose les clés dans
+`iOS/nanopen-bt-keys.tar` ; `bt on` les remet en place à chaque démarrage,
+avant de lancer bluetoothd. Ensuite, à chaque démarrage : l'iPod appelle le
+téléphone, l'appli se relie, sans rien toucher. La tuile Musique retrouve
+aussi le téléphone sans nouvelle association.
+
+- **Le téléphone associé de nouveau** (« Oublier » puis associer) a une
+  nouvelle clé : relance `bt-keys.py`, puis `make copy`.
+- **Ce fichier contient les clés** : qui l'a peut se faire passer pour
+  l'iPod auprès du téléphone. Il reste dans `build/` (hors de git, lisible
+  par toi seul) et sur l'iPod. Pour les oublier : effacer
+  `iOS/nanopen-bt-keys.tar` sur l'iPod, et `build/nanopen-bt-keys.tar`.
+- `python3 perso/pc/bt-keys.py --show` liste les associations de l'iPod
+  sans rien écrire.
+
+Sans ce fichier : refais l'étape 2 (Musique sur l'iPod, oublier puis
+associer sur le téléphone) ; l'appli se relie d'elle-même ensuite.
 
 ## Ça ne marche pas
 
@@ -227,7 +261,8 @@ l'iPod redemande l'association, le téléphone l'accepte.
 | iPod, Notifs : « Réception arrêtée » | `btnotif` ne tourne pas | `cat /tmp/btnotif.log` ; `NANOPEN_NOTIFS=0` dans `.env` ? |
 | téléphone : « aucun iPod choisi » ou liste vide | l'iPod n'est pas associé | étape 2, puis **Actualiser la liste** |
 | téléphone : « permission Bluetooth à accorder » | « Appareils à proximité » refusé | bouton **Autoriser**, ou Paramètres, Applis, NanoPen Notifs, Autorisations |
-| téléphone : « iPod injoignable » | iPod éteint, sous iOS, Bluetooth de l'iPod éteint, ou l'iPod a redémarré | allumer Linux et son Bluetooth ; [après un redémarrage](#au-prochain-démarrage-de-lipod) |
+| téléphone : « iPod injoignable » | iPod éteint, sous iOS, Bluetooth de l'iPod éteint, ou l'iPod a redémarré sans les clés gardées | allumer Linux et son Bluetooth ; [garder les clés](#au-prochain-démarrage-de-lipod) |
+| l'iPod n'appelle pas le téléphone au démarrage | pas de clé gardée, ou le téléphone associé de nouveau depuis | `cat /tmp/btnotif.log` (« called ... ») ; relancer `bt-keys.py` puis `make copy` |
 | téléphone : relié, mais rien n'arrive | accès aux notifications pas accordé, ou appli décochée, ou notification silencieuse | étape 3.1 ; la liste des applis ; la case « silencieuses » |
 | étape 3.1 grisée, « paramètre restreint » | APK installé depuis un fichier, Android 13 et plus | [Autoriser les paramètres restreints](#2-installer-lapk-sur-le-téléphone) |
 | plus rien après quelques heures | Android a arrêté l'appli (économie d'énergie) | Paramètres, Applis, NanoPen Notifs, Batterie : **Sans restriction** |
@@ -250,8 +285,11 @@ fermé.
 
 ## Ce qui reste à vérifier
 
-1. La reconnexion après un Bluetooth coupé, et après un redémarrage de
-   l'iPod (étape 2 refaite).
+1. La reconnexion après un Bluetooth coupé, et après un vrai redémarrage
+   de l'iPod avec les clés gardées (essayé en simulant un redémarrage :
+   associations effacées de la mémoire, remises depuis le fichier,
+   `btnotif` a appelé le téléphone, relié en moins de 8 s sans nouvelle
+   association).
 2. La bannière par-dessus chaque appli (Musique, Réglages, Shell).
 3. Le filtre sur plusieurs jours : les applis qui envoient trop, ou pas
    assez.

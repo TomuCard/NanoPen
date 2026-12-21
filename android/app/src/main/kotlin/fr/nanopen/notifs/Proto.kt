@@ -7,7 +7,7 @@ import java.util.Locale
  * Android class, so that the tests run on a PC (app/src/test).
  *
  * The iPod's side is linux/bt/btnotif.c: one JSON object a line, UTF-8,
- *   {"app":"WhatsApp","title":"Alice","text":"On part à 8 h ?","time":"14:32"}
+ *   {"app":"WhatsApp","title":"Alice","text":"Café at 8?","time":"14:32"}
  * It answers "ok" (kept) or "err" for each line.
  */
 object Proto {

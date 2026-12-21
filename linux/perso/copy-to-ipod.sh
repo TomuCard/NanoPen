@@ -8,7 +8,9 @@
 #
 # If the Bluetooth chip's patch, bcm2076b1_patchram.hcd, is in BUNDLE's
 # folder (perso/get-bt-patch.py puts it there), it goes to the iPod's iOS
-# folder too: "bt on" needs it there for the radio to work.
+# folder too: "bt on" needs it there for the radio to work. So do the
+# Bluetooth pairings, nanopen-bt-keys.tar (perso/pc/bt-keys.py puts it
+# there): "bt on" brings them back at each start.
 # IPOD is where the iPod's disk is mounted: /mnt/nanoapps-ipod, where
 # NanoApps' "./start remount" puts it, unless given. Before it copies, it
 # checks that IPOD is an iPod's disk with room for the files. A different
@@ -31,6 +33,7 @@ IPOD=${2:-/mnt/nanoapps-ipod}
 SAVE=${IPOD_ORIGINALS:-$HOME/nano7-tests/ipod-originals}/perso/$(date +%Y%m%d-%H%M%S)
 SPARE_KB=10240
 PATCH=bcm2076b1_patchram.hcd
+KEYS=nanopen-bt-keys.tar
 
 [ -f "$SRC" ] || die "no $SRC (make builds build/linux.bin)"
 [ -d "$IPOD" ] || die "$IPOD is not there. Mount the iPod first (NanoApps: ./start remount)."
@@ -68,9 +71,14 @@ put() {
 put "$SRC" linux.bin
 if [ -f "$(dirname "$SRC")/$PATCH" ]; then
 	put "$(dirname "$SRC")/$PATCH" $PATCH
+elif [ -f "$IPOD/iOS/$PATCH" ]; then
+	echo "iOS/$PATCH is on the iPod already."
 else
 	echo "No $PATCH beside the bundle: Bluetooth will start without its radio"
 	echo "(perso/get-bt-patch.py reads the patch out of the iPod)."
+fi
+if [ -f "$(dirname "$SRC")/$KEYS" ]; then
+	put "$(dirname "$SRC")/$KEYS" $KEYS
 fi
 echo "To take them off again: delete those files from the iPod's iOS folder."
 echo "PERSO_COPY_OK"

@@ -25,13 +25,16 @@ PERSO_ARGS ?=
 
 # Your own values: .env (see .env.example), else these. They reach the iPod
 # as /etc/nanopen.env, read by bt (the name), bt-phone (PIN, visibility),
-# the Musique tile (the phone) and bt (NANOPEN_NOTIFS: btnotif or not).
+# the Music tile (the phone) and bt (NANOPEN_NOTIFS: btnotif or not).
+# NANOPEN_LANG: the language of the screen, lang/NANOPEN_LANG.txt, built in
+# (tools/lang.py makes build/lang.h and /etc/nanopen-lang of it).
 -include $(CURDIR)/.env
 NANOPEN_BT_NAME    ?= iPod nano
 NANOPEN_BT_PIN     ?= 0000
 NANOPEN_BT_VISIBLE ?= 180
 NANOPEN_PHONE      ?=
 NANOPEN_NOTIFS     ?= 1
+NANOPEN_LANG       ?= en
 
 LINUX_VER     := 6.18.65
 LINUX_SHA256  := c92606f956f09dc50b5a0e2af9e86763fce27ada1647de97f8d1ac8cfc95801d
@@ -130,11 +133,19 @@ $(BBSRC)/busybox: $(SYSROOT)/lib/libc.a $(OUT)/.src-busybox busybox.config
 $(OUT)/font8x8.h: $(OUT)/.src-linux
 	python3 tools/font2h.py $(KSRC)/lib/fonts/font_8x8.c > $@
 
-$(OUT)/term: initramfs/term.c initramfs/notif.h $(OUT)/font8x8.h $(SYSROOT)/lib/libc.a
+# the on-screen text in NANOPEN_LANG. Run each time (NANOPEN_LANG may come
+# from the command line); the files change only when the text does, so
+# nothing is rebuilt for nothing.
+$(OUT)/lang.h: FORCE_KCHECK
+	@mkdir -p $(OUT)
+	@python3 tools/lang.py '$(NANOPEN_LANG)' $@ $(OUT)/nanopen-lang
+$(OUT)/nanopen-lang: $(OUT)/lang.h
+
+$(OUT)/term: initramfs/term.c initramfs/notif.h $(OUT)/lang.h $(OUT)/font8x8.h $(SYSROOT)/lib/libc.a
 	SYSROOT=$(SYSROOT) CROSS=$(CROSS) $(UCC) -O2 -Wall -I$(OUT) -o $@ $<
 
 # the Settings tile (USB serial console and Bluetooth switches)
-$(OUT)/settings: initramfs/settings.c initramfs/ui.h initramfs/notif.h $(OUT)/font8x8.h $(SYSROOT)/lib/libc.a
+$(OUT)/settings: initramfs/settings.c initramfs/ui.h initramfs/notif.h $(OUT)/lang.h $(OUT)/font8x8.h $(SYSROOT)/lib/libc.a
 	SYSROOT=$(SYSROOT) CROSS=$(CROSS) $(UCC) -O2 -Wall -Wextra -I$(OUT) -o $@ $<
 
 # ---- the home screen and the programs of perso/ ----
@@ -151,7 +162,7 @@ PERSO_TEMPLATES := $(patsubst perso/template/%.c,$(OUT)/template/%,$(wildcard pe
 PERSO_BINS := $(OUT)/home $(addprefix $(OUT)/apps/,$(PERSO_APPS)) $(addprefix $(OUT)/tools/,$(PERSO_TOOLS))
 PERSO_CC   := SYSROOT=$(SYSROOT) CROSS=$(CROSS) $(UCC) -O2 -Wall -Wextra -I$(OUT) -Iinitramfs -Iperso
 
-$(OUT)/home: perso/home.c initramfs/ui.h initramfs/notif.h $(OUT)/font8x8.h $(SYSROOT)/lib/libc.a
+$(OUT)/home: perso/home.c initramfs/ui.h initramfs/notif.h $(OUT)/lang.h $(OUT)/font8x8.h $(SYSROOT)/lib/libc.a
 	$(PERSO_CC) -o $@ $<
 	$(CROSS)strip $@
 
@@ -160,12 +171,12 @@ $(OUT)/tools/%: perso/tools/%.c perso/l2cap.h $(SYSROOT)/lib/libc.a
 	$(PERSO_CC) -o $@ $<
 	$(CROSS)strip $@
 
-$(OUT)/apps/%: perso/apps/%.c perso/l2cap.h initramfs/ui.h initramfs/notif.h $(OUT)/font8x8.h $(SYSROOT)/lib/libc.a
+$(OUT)/apps/%: perso/apps/%.c perso/l2cap.h initramfs/ui.h initramfs/notif.h $(OUT)/lang.h $(OUT)/font8x8.h $(SYSROOT)/lib/libc.a
 	mkdir -p $(OUT)/apps
 	$(PERSO_CC) -o $@ $<
 	$(CROSS)strip $@
 
-$(OUT)/template/%: perso/template/%.c perso/l2cap.h initramfs/ui.h initramfs/notif.h $(OUT)/font8x8.h $(SYSROOT)/lib/libc.a
+$(OUT)/template/%: perso/template/%.c perso/l2cap.h initramfs/ui.h initramfs/notif.h $(OUT)/lang.h $(OUT)/font8x8.h $(SYSROOT)/lib/libc.a
 	mkdir -p $(OUT)/template
 	$(PERSO_CC) -o $@ $<
 	$(CROSS)strip $@
@@ -187,8 +198,8 @@ $(OUT)/nanopen.env: Makefile $(wildcard .env)
 
 $(OUT)/initramfs.list: initramfs/files.list initramfs/init $(BBSRC)/busybox $(OUT)/term $(OUT)/settings \
   $(PERSO_BINS) $(addprefix perso/scripts/,$(PERSO_SCRIPTS)) \
-  initramfs/usbserial initramfs/usbconsole initramfs/nano-shot $(BT_DEPS) $(OUT)/nanopen.env Makefile
-	sed "s#@NANOPENENV@#$(OUT)/nanopen.env#; s#@SETTINGS@#$(OUT)/settings#; s#@USBSERIAL@#$(CURDIR)/initramfs/usbserial#; s#@USBCONSOLE@#$(CURDIR)/initramfs/usbconsole#; s#@NANOSHOT@#$(CURDIR)/initramfs/nano-shot#; s#@LAUNCHER@#$(OUT)/home#; s#@BUSYBOX@#$(BBSRC)/busybox#; s#@INIT@#$(CURDIR)/initramfs/init#; s#@TERM@#$(OUT)/term#" initramfs/files.list > $@.tmp
+  initramfs/usbserial initramfs/usbconsole initramfs/nano-shot $(BT_DEPS) $(OUT)/nanopen.env $(OUT)/nanopen-lang Makefile
+	sed "s#@NANOPENENV@#$(OUT)/nanopen.env#; s#@NANOPENLANG@#$(OUT)/nanopen-lang#; s#@SETTINGS@#$(OUT)/settings#; s#@USBSERIAL@#$(CURDIR)/initramfs/usbserial#; s#@USBCONSOLE@#$(CURDIR)/initramfs/usbconsole#; s#@NANOSHOT@#$(CURDIR)/initramfs/nano-shot#; s#@LAUNCHER@#$(OUT)/home#; s#@BUSYBOX@#$(BBSRC)/busybox#; s#@INIT@#$(CURDIR)/initramfs/init#; s#@TERM@#$(OUT)/term#" initramfs/files.list > $@.tmp
 	! grep -n '^[^#]*@[A-Z0-9]*@' $@.tmp
 	for s in $(PERSO_SCRIPTS); do echo "file /bin/$$s $(CURDIR)/perso/scripts/$$s 755 0 0"; done >> $@.tmp
 	for a in $(PERSO_APPS); do echo "file /apps/$$a $(OUT)/apps/$$a 755 0 0"; done >> $@.tmp

@@ -1,5 +1,10 @@
 # La tuile Musique : l'iPod télécommande la musique du téléphone
 
+> Les noms de tuiles cités ici sont ceux de l'iPod compilé en français
+> (`NANOPEN_LANG=fr` dans `linux/.env`). En anglais, la langue par défaut :
+> Réglages = Settings, Musique = Music, Télécom. = Remote,
+> Outils = Tools, Lien PC = PC link.
+
 L'iPod affiche le titre, l'artiste et l'avancement du morceau que joue ton
 téléphone, et le pilote : lecture / pause, suivant, précédent, volume. **Le son
 reste sur le téléphone** (ou sur son casque) : l'iPod ne reçoit pas d'audio,
@@ -13,12 +18,12 @@ donc pas de bluealsa, et rien à installer sur le téléphone.
 > **État : marche avec un téléphone Android, essayé le 21 décembre
 > 2026.** Titre, artiste, lecture/pause, suivant, précédent et volume, par les
 > touches HID ([pourquoi](#pourquoi-des-touches-hid)). La barre d'avancement
-> n'apparaît pas avec ce téléphone : il donne une durée de 0 (voir
+> n'apparaît pas avec le téléphone essayé : il donne une durée de 0 (voir
 > [limites](#limites)).
 
 | Côté | Fichier | Rôle |
 |---|---|---|
-| iPod | `perso/apps/musique.c` (ligne **Musique** de l'accueil) | l'écran, le tactile, les boutons |
+| iPod | `perso/apps/music.c` (ligne **Musique** de l'accueil, **Music** en anglais) | l'écran, le tactile, les boutons |
 | iPod | `bt/btmedia.c` (`/tmp/bt/bin/btmedia` une fois le Bluetooth allumé) | la liaison AVRCP avec le téléphone, par bluetoothd |
 | PC | `.env` : `NANOPEN_PHONE` (facultatif) | l'adresse du téléphone, pour qu'il soit retrouvé seul |
 
@@ -119,7 +124,11 @@ Note pour chaque étape ce que tu vois si ça rate, et récupère le journal (ci
 ## Au prochain démarrage
 
 Linux ne garde rien : au redémarrage, l'iPod a oublié l'association, le
-téléphone non. Deux façons de faire :
+téléphone non. Le mieux : **garder les clés** sur le disque de l'iPod, une
+fois pour toutes (`python3 perso/pc/bt-keys.py` puis `make copy`, voir
+[NOTIFS.md](NOTIFS.md#au-prochain-démarrage-de-lipod)) ; l'iPod retrouve
+alors le téléphone sans nouvelle association. Sans cela, deux façons de
+faire :
 
 - **Avec `NANOPEN_PHONE`** (conseillé). Mets l'adresse notée à l'étape 4 dans
   `linux/.env`, puis `make && make copy` :

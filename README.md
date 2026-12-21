@@ -1,65 +1,92 @@
 # NanoPen
 
-**Un iPod nano 7G (2015) qui démarre tout seul sur Linux, avec le Bluetooth
-en marche.**
+**An iPod nano 7th generation (2012 / 2015) that starts Linux by itself,
+with Bluetooth on: a home screen, a remote for your phone's music, your
+phone's notifications, buttons that run commands on your computer, and a
+shell.**
 
-NanoPen ne garde que ce qui sert à ça, pris dans deux projets :
+<p align="center">
+  <img src="linux/docs/img/screens-en.png" width="960" alt="The home screen, a notification banner, the notification list and the music remote">
+</p>
 
-| Dossier | Vient de | Ce qui est gardé |
+Nothing here replaces the iPod's own software. NanoPen relies on the
+Auto-Boot of [NanoApps](https://github.com/nfzerox/NanoApps), which runs
+**before** the iPod's home screen and is skipped by holding a button. Linux
+runs entirely in RAM: it never writes to the iPod's disk, and the iPod's
+own software is one button press away. *(French version:
+[README.fr.md](README.fr.md).)*
+
+> NanoPen is a hobby project, not affiliated with Apple. Everything here
+> was tried on real iPods, but it is experimental software that boots on
+> hardware it was not made for: use it at your own risk.
+
+**Contents:**
+[what is in this repository](#what-is-in-this-repository) ·
+[status](#status) ·
+[what you need](#0-what-you-need) ·
+[1. NanoApps](#1-nanoapps-on-the-ipod) ·
+[2. Build and copy Linux](#2-build-and-copy-linux) ·
+[3. Start Linux at power-on](#3-start-linux-at-power-on) ·
+[4. Using it](#4-using-it) ·
+[5. Phone notifications](#5-your-phones-notifications) ·
+[6. Keep the pairing](#6-keep-the-bluetooth-pairing-across-restarts) ·
+[7. Computer tools](#7-tools-for-the-computer) ·
+[8. Languages](#8-languages) ·
+[9. Write an app](#9-write-your-own-app) ·
+[troubleshooting](#troubleshooting) ·
+[undo](#undo-everything) ·
+[limits](#limits) ·
+[credits](#credits-and-licences)
+
+## What is in this repository
+
+| Folder | Comes from | What it holds |
 |---|---|---|
-| [`nanoapps/`](nanoapps/) | [NanoApps](https://github.com/nfzerox/NanoApps) (nfzerox, MIT), commit `e81e150` | l'installateur `./start`, le résident, le SDK, l'outil de micrologiciel, et **deux apps** : iOS (qui démarre Linux, y compris à l'allumage) et la tuile Linux |
-| [`linux/`](linux/) | [OSoniPodNano-perso](https://github.com/TomuCard/OSoniPodNano-perso), commit `da44d7a` | le noyau et ses pilotes, BusyBox, le Bluetooth (BlueZ), l'écran d'accueil, le Shell, Réglages, Test BT, Lien PC, Télécom. |
-| [`android/`](android/) | nouveau | l'appli Android **NanoPen Notifs**, qui envoie les notifications du téléphone à l'iPod ([NOTIFS.md](linux/docs/NOTIFS.md)) |
+| [`nanoapps/`](nanoapps/) | [NanoApps](https://github.com/nfzerox/NanoApps) (nfzerox, MIT), commit `e81e150` | the `./start` installer, the resident, the SDK, the firmware tool, and **two apps**: *iOS* (which starts Linux, also at power-on) and the *Linux* tile |
+| [`linux/`](linux/) | [OSoniPodNano-perso](https://github.com/TomuCard/OSoniPodNano-perso), commit `da44d7a` (itself from Shimku's OSoniPodNano) | the kernel and its drivers, BusyBox, Bluetooth (BlueZ), the home screen and its apps |
+| [`android/`](android/) | new | **NanoPen Notifs**, the Android app that sends the phone's notifications to the iPod |
 
-Ce qui a été enlevé : les 50 autres apps NanoApps, leurs données, les jeux
-iOS portés, les captures d'écran, les sondes de mise au point ; côté Linux,
-Android, Sailfish, Chat (les modèles de langage), Musique, Histoire, Dessin,
-les kits de diffusion et les suites de tests. Ces deux dépôts restent la
-référence pour tout le reste.
+What was left out: the 50 other NanoApps apps, their data, the ported iOS
+games; on the Linux side, Android, Sailfish, Chat (the language models),
+the local music player, Story, Paint, the release kits and the test
+suites. The two original repositories remain the reference for all of it.
 
-Rien de tout cela ne remplace le système de l'iPod. On s'appuie sur
-l'Auto-Boot de NanoApps, qui tourne **avant** l'écran d'accueil de l'iPod et
-qui se contourne en tenant un bouton.
+## Status
 
-Sommaire : [état](#état) · [ce qu'il faut](#0-ce-quil-faut) ·
-[1. NanoApps sur l'iPod](#1-nanoapps-sur-lipod) ·
-[2. Linux](#2-compiler-et-copier-linux) ·
-[3. Démarrage automatique](#3-armer-le-démarrage-automatique) ·
-[4. Vérifier](#4-vérifier-sur-lipod) · [5. Revenir en arrière](#5-revenir-en-arrière) ·
-[ce qui a changé](#ce-qui-a-changé-par-rapport-aux-originaux) ·
-[limites](#limites-à-garder-en-tête) · [crédits](#crédits-et-licences)
-
-## État
-
-| Élément | État |
+| Part | Status |
 |---|---|
-| Linux, l'accueil et le Bluetooth lancés à la main | ✅ vérifié sur un vrai iPod le 8 décembre 2026 (dans OSoniPodNano-perso) |
-| `nanoapps/` réduit : `./start build`, le résident et le paquet des deux apps | ✅ compilent (16 décembre 2026) |
-| `linux/` réduit | ✅ compile en entier : `build/linux.bin` fait 4,25 Mo (4,7 Mo pour celui d'OSoniPodNano-perso) |
-| Démarrage automatique de Linux | 🔧 code écrit, **pas encore essayé sur l'iPod** |
-| Bluetooth allumé au démarrage, sans le son | 🔧 code écrit, **pas encore essayé sur l'iPod** |
-| Ligne « Son (casque) » dans Réglages pour le son vers un casque | 🔧 code écrit, **pas encore essayé sur l'iPod** |
-| Port série Bluetooth pour un téléphone (tuile Mobile) | 🔧 code écrit, **pas encore essayé** (ni iPod, ni téléphone) |
-| Télécommande de la musique du téléphone (tuile Musique, AVRCP et touches HID) | ✅ essayée le 21 décembre 2026 avec un téléphone Android : [MUSIQUE.md](linux/docs/MUSIQUE.md) |
-| Notifications du téléphone sur l'iPod (ligne Notifs, appli Android `android/`) | ✅ essayées le 21 décembre 2026 avec un téléphone Android : [NOTIFS.md](linux/docs/NOTIFS.md) |
+| Linux, the home screen and Bluetooth | ✅ on a real iPod (December 2026) |
+| Linux started at power-on (Auto-Boot) | ✅ on a real iPod |
+| Bluetooth on at start-up, without sound | ✅ on a real iPod |
+| Music remote for a phone (AVRCP and HID keys) | ✅ with an Android phone, 21 December 2026 |
+| Phone notifications on the iPod (Android app) | ✅ with an Android phone, 21 December 2026 |
+| Pairing kept across restarts, the iPod calls the phone at start | ✅ on a real iPod with an Android phone |
+| Remote: buttons on the iPod that run commands on a Linux PC | ✅ on a real iPod (8 December 2026) |
+| English and French screens | ✅ both build; French used on a real iPod, English checked in screenshots on the PC |
+| Bluetooth serial port for a phone terminal app (Mobile tile) | 🔧 written, **not tried yet** |
+| Sound to Bluetooth headphones | 🔧 written, **not tried yet** |
 
-## 0. Ce qu'il faut
+## 0. What you need
 
-- Un **iPod nano 7G** (modèle 2012 ou mi-2015).
-- Un **PC sous Linux** (Ubuntu pour tout ce qui a été essayé), avec le
-  Bluetooth si tu veux parler à l'iPod.
-- Le câble de l'iPod.
-- Pour compiler Linux :
+- An **iPod nano 7th generation** (the 2012 model or the mid-2015 one).
+- A **computer running Linux** (everything was tried on Ubuntu), with
+  Bluetooth if you want the computer tools.
+- The iPod's cable.
+- To build Linux:
 
   ```sh
   sudo apt install git make gcc gcc-arm-none-eabi curl xz-utils bc cpio python3 \
       flex bison pkg-config ninja-build meson autoconf automake libtool \
-      libglib2.0-dev-bin sg3-utils
+      libglib2.0-dev-bin sg3-utils python3-serial
   ```
 
-  `./start` (NanoApps) installe lui-même ce qui lui manque.
+  `./start` (NanoApps) installs what it needs itself.
+- For the notifications: an **Android phone** (Android 8.0 or newer), and
+  Java 17 with the Android SDK to build the app ([section 5](#5-your-phones-notifications)).
+  An iPhone cannot be used: iOS does not let apps read other apps'
+  notifications or use classic Bluetooth serial ports.
 
-## 1. NanoApps sur l'iPod
+## 1. NanoApps on the iPod
 
 ```sh
 git clone https://github.com/TomuCard/NanoPen.git
@@ -67,143 +94,105 @@ cd NanoPen/nanoapps
 ./start
 ```
 
-Choisis **Install all apps**. La première fois, `./start` fabrique le
-micrologiciel NanoApps et te dit comment l'installer par le Finder ou iTunes
-(Option ou Maj + « Rechercher les mises à jour »), puis installe le résident et
-les deux apps. L'iPod redémarre : deux icônes, **iOS** et **Linux**,
-apparaissent sur son écran d'accueil.
+Choose **Install all apps**. The first time, `./start` builds the NanoApps
+firmware and tells you how to install it with Finder or iTunes
+(Option/Shift + "Check for Update"), then installs the resident and the two
+apps. The iPod restarts with two new icons on its home screen: **iOS** and
+**Linux**.
 
-Si NanoApps est déjà sur l'iPod, `./start install ios linux` suffit : l'app
-iOS de NanoPen remplace celle de NanoApps (même identifiant, `hb.ios`).
+If NanoApps is already on the iPod, `./start install ios linux` is enough:
+NanoPen's iOS app replaces the NanoApps one (same identifier, `hb.ios`).
 
-## 2. Compiler et copier Linux
-
-```sh
-cd NanoPen/linux
-make                      # -> build/linux.bin (≈ 7 min la 1re fois, plus les téléchargements)
-```
-
-### Tes valeurs : `.env`
-
-Le nom Bluetooth de l'iPod, le code d'association et la durée de visibilité
-sont dans `linux/.env`, à créer depuis l'exemple :
+## 2. Build and copy Linux
 
 ```sh
 cd NanoPen/linux
-cp .env.example .env      # puis modifie .env
-make && make copy         # les valeurs partent dans linux.bin
+make                      # -> build/linux.bin (about 7 minutes the first time, plus downloads)
 ```
 
-| Valeur | Par défaut | Sert à |
+The sources (Linux 6.18, BusyBox, musl, BlueZ, D-Bus...) are downloaded at
+fixed versions and checked against their SHA-256 at build time; none of
+them is kept in this repository. A rebuild after a change takes a few
+seconds.
+
+### Your settings: `.env`
+
+The iPod's Bluetooth name, its pairing code, the screen's language, your
+phone... are in `linux/.env`, made from the example:
+
+```sh
+cd NanoPen/linux
+cp .env.example .env      # then edit .env
+make                      # the values go into linux.bin
+```
+
+| Setting | Default | What it does |
 |---|---|---|
-| `NANOPEN_BT_NAME` | `iPod nano` | le nom que voient le téléphone et le PC (32 caractères au plus, sans apostrophe) |
-| `NANOPEN_BT_PIN` | `0000` | le code donné à un appareil qui en demande un (tuile Mobile), 4 à 16 chiffres |
-| `NANOPEN_BT_VISIBLE` | `180` | les secondes de visibilité à l'ouverture des tuiles Mobile et Musique (0 : tant qu'elle est ouverte) |
-| `NANOPEN_PHONE` | vide | l'adresse du téléphone que pilote la tuile Musique (elle l'affiche à la première association) ; vide : la tuile rend l'iPod visible |
+| `NANOPEN_LANG` | `en` | the language of the iPod's screen: `en` or `fr`, or one you add ([section 8](#8-languages)) |
+| `NANOPEN_BT_NAME` | `iPod nano` | the name phones and computers see (32 characters at most, no apostrophe) |
+| `NANOPEN_BT_PIN` | `0000` | the code given to a device that asks for one when pairing, 4 to 16 digits (most phones do not ask) |
+| `NANOPEN_BT_VISIBLE` | `180` | seconds the iPod stays visible when the Music or Mobile tile opens (0: as long as it is open) |
+| `NANOPEN_PHONE` | empty | your phone's Bluetooth address, like `12:34:56:78:9A:BC`: the Music tile calls it directly, and the iPod calls it at start for the notifications. Empty: the Music tile makes the iPod visible, and the iPod calls every paired phone |
+| `NANOPEN_NOTIFS` | `1` | `1`: the iPod waits for the phone's notifications as soon as Bluetooth is on; `0`: it does not |
 
-Sans `.env`, ce sont les valeurs par défaut. `make` refuse une valeur
-invalide en disant laquelle. `.env` reste hors du dépôt (`.gitignore`). Sur
-l'iPod, les valeurs sont dans `/etc/nanopen.env`.
+Without `.env`, the defaults are used. `make` refuses a wrong value and
+says which one. `.env` stays out of git (`.gitignore`). On the iPod, the
+values are in `/etc/nanopen.env`. You can also give one on the command
+line, for one build: `make NANOPEN_LANG=fr`.
 
-### Le correctif de la puce Bluetooth (une seule fois)
+### The Bluetooth chip's patch (once)
 
-Sans lui la puce s'allume mais sa radio n'émet ni ne reçoit. On le lit dans la
-mémoire de **ton** iPod, sans rien y écrire :
+Without it, the Bluetooth chip turns on but its radio neither sends nor
+receives. It is read from the memory of **your own** iPod, without writing
+anything to it:
 
 ```sh
-python3 perso/get-bt-patch.py   # iPod branché, sur son écran d'accueil d'origine
-                                # -> build/bcm2076b1_patchram.hcd, puis BT_PATCH_OK
+python3 perso/get-bt-patch.py   # the iPod on its cable, on its own home screen (not Linux)
+                                # -> build/bcm2076b1_patchram.hcd, then BT_PATCH_OK
 ```
 
-Ce fichier appartient à Broadcom et Apple : il reste sur ton PC et ton iPod,
-et `.gitignore` le tient hors du dépôt.
+It asks for your sudo password (`sg_raw` needs it). The file belongs to
+Broadcom and Apple: it stays on your computer and your iPod, and
+`.gitignore` keeps it out of the repository.
 
-### La copie
+### Copy to the iPod
 
 ```sh
-cd NanoPen/nanoapps && ./start remount     # monte l'iPod sur /mnt/nanoapps-ipod
-cd NanoPen/linux    && make copy           # linux.bin + correctif, relus et vérifiés
+cd NanoPen/nanoapps && ./start remount     # mounts the iPod at /mnt/nanoapps-ipod
+cd NanoPen/linux    && make copy           # linux.bin + the patch, read back and checked
 cd NanoPen/nanoapps && ./start eject
 ```
 
-`make copy` doit finir par `PERSO_COPY_OK`. Le dossier `iOS/` de l'iPod
-contient alors `linux.bin` et `bcm2076b1_patchram.hcd`.
+`make copy` must end with `PERSO_COPY_OK`. The iPod's `iOS/` folder then
+holds `linux.bin` and `bcm2076b1_patchram.hcd` (and
+`nanopen-bt-keys.tar`, once you [keep the pairing](#6-keep-the-bluetooth-pairing-across-restarts)).
+A file of the same name that was already there and differs is saved first
+in `~/nano7-tests/ipod-originals/`.
 
-### Le test à la main
+### Try it by hand
 
-Sur l'iPod : icône **Linux** → l'accueil Linux. Le Bluetooth s'allume tout seul
-en arrière-plan (moins d'une minute), **sans le son** : de quoi faire passer
-des messages et des données vers un PC, rien de plus. **Outils**, **Test BT** : il doit finir par
-`=> EN MARCHE` et trouver des appareils. Home tenu 1 seconde ramène à
-l'accueil Linux ; Power (le bouton du haut) tenu 2 secondes ramène à l'iPod.
+On the iPod: the **Linux** icon → the Linux home screen. Bluetooth starts
+by itself in the background (under a minute), **without sound**. Open
+**Tools**, **Test BT**: it must say `=> WORKING` and find devices nearby.
 
-**N'arme le démarrage automatique que si tout ça marche** : un démarrage
-automatique qui plante, c'est un iPod qui redémarre en boucle (avec une sortie,
-voir plus bas).
+- **Home held 1 second** closes the open app and goes back to the Linux
+  home screen.
+- **Power** (the top button) **held 2 seconds** restarts the iPod into its
+  own software.
 
-### Échanger du texte avec un téléphone
+**Only set up the automatic start once all of this works**: an automatic
+start that crashes is an iPod that restarts in a loop (with a way out, see
+below).
 
-**Outils**, **Mobile** : l'iPod devient visible 3 minutes sous le nom « iPod nano »
-et ouvre un **port série Bluetooth** (RFCOMM, profil SPP), ce que lisent les
-applis de terminal Bluetooth (sur Android, par exemple « Serial Bluetooth
-Terminal »).
+## 3. Start Linux at power-on
 
-1. Sur le téléphone, réglages Bluetooth : associer « iPod nano ». Aucun code à
-   comparer ; si le téléphone en demande un, c'est `0000`.
-2. Dans l'appli terminal : se connecter à « iPod nano ».
-3. Ce que le téléphone envoie s'affiche sur l'iPod ; une ligne tapée sur
-   l'iPod part vers le téléphone.
-
-Tant que la tuile est ouverte, **n'importe quel appareil proche peut
-s'associer sans code** : ferme-la quand tu as fini. Rien de ce que le
-téléphone envoie n'est exécuté, c'est seulement affiché. Dans le Shell :
-`btserial` (visible 3 min), `btserial 0` (visible tant qu'il tourne).
-
-Un iPhone ne marchera pas : iOS ne laisse pas les applis utiliser le port
-série Bluetooth classique.
-
-### Piloter la musique du téléphone
-
-Ligne **Musique** de l'accueil : titre, artiste et avancement du
-morceau que joue le téléphone ; lecture/pause, suivant, précédent au toucher
-ou aux boutons de l'iPod, Volume +/− pour celui du téléphone. Le son reste sur
-le téléphone. Association, test et dépannage :
-[linux/docs/MUSIQUE.md](linux/docs/MUSIQUE.md).
-
-### Les notifications du téléphone
-
-L'appli Android du dossier `android/` (**NanoPen Notifs**) envoie chaque
-notification du téléphone à l'iPod par Bluetooth : bannière de 5 secondes en
-haut de l'écran, et les 20 dernières dans la ligne **Notifs** de l'accueil
-(en mémoire vive seulement). Construire et installer l'APK, essayer,
-dépanner : [linux/docs/NOTIFS.md](linux/docs/NOTIFS.md).
-
-### Le son vers un casque, seulement si tu en as besoin
-
-Tuile **Réglages**, Bluetooth allumé : la ligne **Son (casque)**. Elle décompresse les
-programmes du son (bluealsa) et les lance ; un second appui les arrête et rend
-la mémoire. Dans le Shell : `bt audio on`, `bt audio off`, `bt audio`.
-Rien n'est conservé d'un démarrage à l'autre : pour l'avoir dès l'allumage,
-compile avec `make PERSO_ARGS=btaudio`.
-
-| Bluetooth | Programmes décompressés en mémoire vive |
-|---|---|
-| éteint | 0 (les deux archives restent dans `linux.bin` : 0,9 + 1,2 Mo) |
-| allumé, sans le son (au démarrage) | 3,8 Mo : dbus-daemon, dbus-send, bluetoothd, btaddr, btserial (qui fait aussi btscan) |
-| allumé, avec le son | 7,6 Mo : en plus bluealsa, bluealsa-cli, btpcm |
-
-La mémoire que prennent ces programmes en tournant s'ajoute et n'a pas encore
-été mesurée.
-
-## 3. Armer le démarrage automatique
-
-Sur le disque de l'iPod (monté avec `./start remount`) :
+On the iPod's disk (mounted with `./start remount`):
 
 ```sh
 printf 'linux.bin\n' > /mnt/nanoapps-ipod/iOS/.autoboot
 ```
 
-Conseillé au début, `iOS/settings.cfg` :
+Advised at first, in `iOS/settings.cfg`:
 
 ```
 v=0
@@ -211,108 +200,428 @@ b=1
 w=0
 ```
 
-`b=1` : tenir un bouton au démarrage **désarme** l'Auto-Boot (efface
-`.autoboot`) au lieu de le sauter une seule fois.
+`b=1`: holding a button at start-up **turns the Auto-Boot off** (it deletes
+`.autoboot`) instead of skipping it just once.
 
-Éjecte (`./start eject`), éteins l'iPod, rallume-le **sans toucher de
-bouton** : il doit passer du logo Apple à Linux.
+Eject (`./start eject`), turn the iPod off, and turn it on **without
+touching any button**: it goes from the Apple logo to Linux.
 
-### ⚠️ Revenir à l'iPod une fois que c'est armé
+### Getting back to the iPod's own software
 
-« Power tenu 2 secondes » dans Linux **redémarre** l'iPod… qui relance donc
-Linux. Pour retrouver le système de l'iPod :
+**Read this before you turn the automatic start on.**
 
-> Power tenu 2 s dans Linux, puis **tiens Volume +** pendant que l'iPod
-> redémarre, jusqu'à son écran d'accueil.
+"Power held 2 seconds" in Linux **restarts** the iPod... which starts Linux
+again. To get the iPod's own software:
 
-Volume −, ou Home, marchent aussi. C'est la même sortie si Linux plante en
-boucle (le noyau redémarre l'iPod 10 secondes après une erreur grave).
+> Hold Power 2 s in Linux, then **hold Volume +** while the iPod restarts,
+> until its home screen shows.
 
-## 4. Vérifier sur l'iPod
+Volume − or Home work too. It is the same way out if Linux crashes in a
+loop (the kernel restarts the iPod 10 seconds after a fatal error).
 
-1. iPod éteint, aucun bouton tenu : allumage → logo Apple → Linux.
-2. Une minute plus tard, tuile **Réglages** : le Bluetooth est sur « on ». Ou
-   dans le Shell (Outils) : `bt status` répond `bt: on, ...` ; `cat /tmp/bt-boot.log`
-   montre ce qu'a dit `bt on` au démarrage.
-3. Sur le PC : `python3 linux/perso/pc/telecommande.py`, puis la tuile
-   **Télécom.** : les boutons doivent répondre.
-4. Power 2 s puis Volume + tenu : l'iPod revient sur son système.
+## 4. Using it
 
-Si une étape rate, note ce que tu vois et à quelle étape.
+### The buttons
 
-## 5. Revenir en arrière
+The iPod is held upright, the Home button below the screen.
 
-Depuis le PC, iPod monté avec `./start remount` :
-
-| Pour enlever | Fais |
+| Button | In Linux |
 |---|---|
-| le démarrage automatique | supprime `iOS/.autoboot` (ou tiens un bouton au démarrage avec `b=1`) |
-| Linux | supprime `iOS/linux.bin` et `iOS/bcm2076b1_patchram.hcd` |
-| le Bluetooth au démarrage | recompile avec `make PERSO_ARGS=nobt`, puis `make copy` |
-| le son | ligne Son (casque) de Réglages, ou `bt audio off` |
-| l'app iOS de NanoPen | réinstalle celle de NanoApps depuis son dépôt d'origine (`./start install ios`) |
+| Home | back (in every app) |
+| Home, held 1 s | closes the open app, whatever it does |
+| Power, held 2 s | restarts the iPod into its own software (done by the kernel) |
+| Volume + / − | on the home screen: moves the highlight; in Music: the phone's volume |
+| Play/pause | opens the highlighted line; in Music: play/pause |
+| a tap | opens a line; dragging up or down scrolls a list |
 
-Si l'iPod ne démarre plus du tout sur son système (jamais arrivé à ce jour) :
-LeUnBrIck (outil de récupération du nano 7G) et une restauration
-iTunes/Finder.
+### The home screen
 
-## Ce qui a changé par rapport aux originaux
+At the top: the time (the iPod's clock), the free memory, and **BT**: grey
+when Bluetooth is off, white when it is on, green when a device is linked.
 
-| Fichier | Changement |
+| Line | What it does |
 |---|---|
-| `nanoapps/apps/ios/ios.c` | l'app iOS de Shimku/NanoApps (`claude/os-tiles`, `e52fae7`), qui sait démarrer Linux, à la place de celle de nfzerox. En plus : `linux.bin` dans `iOS/.autoboot` démarre Linux à l'allumage, par le même chemin et les mêmes vérifications que sa ligne « Linux » (`payload_entry`). Si Linux ne peut pas démarrer, l'iPod finit de démarrer normalement. |
-| `nanoapps/apps/linux/` | la tuile Linux : le même `ios.c`, compilé avec `BOOT_TARGET="linux"` |
-| `linux/initramfs/init` | `bt on` en arrière-plan au démarrage, seulement si le correctif est sur l'iPod et sans `nobt` sur la ligne de commande du noyau ; `btaudio` y ajoute le son |
-| `linux/bt/bt`, `linux/bt/bt.mk` | deux archives au lieu d'une : `bt on` ne lance plus bluealsa ; `bt audio on/off` ajoute ou retire le son. `pair` et `connect` n'envoient le son au casque que s'il est allumé |
-| `linux/initramfs/settings.c` | la ligne Son (casque), et tout l'écran en liste verticale |
-| `linux/bt/btserial.c`, `linux/perso/scripts/bt-phone`, tuile Mobile | le port série pour un téléphone : un agent d'association qui accepte tout, le service SPP sur le canal RFCOMM 1, le texte dans les deux sens. Le même programme fait `btscan` (une seule copie de libdbus) |
-| `linux/.env.example`, `linux/Makefile` | le nom, le PIN et la visibilité dans `.env`, copiés en `/etc/nanopen.env` sur l'iPod ; `bt on` donne le nom à l'adaptateur |
-| `linux/kernel/nano7.config` | `CONFIG_BT_RFCOMM=y` (sockets seulement, sans `/dev/rfcomm`) : +20 Ko pour `linux.bin` |
-| `linux/perso/home.c` | sans les tuiles Musique (le lecteur local) et Chat : Réglages, Musique (la télécommande du téléphone), Notifs, Télécom. et Outils (Shell, Test BT, Lien PC, Mobile), en liste verticale, iPod debout ; en haut l'heure de l'iPod, la mémoire libre et BT (vert : un appareil relié) ; Home tenu 1 s ferme l'app ouverte |
-| `linux/kernel/arch/arm/mach-nano7/buttons.c` | Power tenu 2 s (au lieu de Home) redémarre l'iPod sur son système |
-| `linux/bt/btnotif.c`, `linux/perso/apps/notifications.c`, `linux/initramfs/notif.h`, `android/` | les notifications du téléphone : `btnotif` (un nom de plus de `btserial`) les reçoit sur le canal RFCOMM 3, garde les 20 dernières dans `/tmp` et dessine la bannière ; la ligne Notifs les liste ; l'appli Android les envoie. `NANOPEN_NOTIFS` dans `.env` |
-| `linux/bt/btmedia.c`, `linux/perso/apps/musique.c` | la télécommande de la musique du téléphone : `btmedia` (un nom de plus du programme `btserial`, donc sans nouvelle bibliothèque) ouvre la liaison AVRCP par bluetoothd ; la tuile affiche titre, artiste, avancement et envoie lecture/pause, suivant, précédent, volume. `NANOPEN_PHONE` dans `.env` |
-| `linux/bt/bt` | un seul `bt on` à la fois : une tuile ouverte pendant la mise en route du démarrage l'attend au lieu de rallumer la puce |
-| `linux/bt/main.conf` | `Experimental = true`, pour `ConnectDevice` (joindre le téléphone de `.env` sans recherche) |
-| `linux/Makefile` | un seul `linux.bin` (`build/linux.bin`) au lieu du bundle de base plus la couche perso |
-| `linux/initramfs/files.list`, `linux/bt/bt.mk` | sans les programmes enlevés ni leurs tests |
+| **Settings** | the USB console (for the [computer tools](#7-tools-for-the-computer)), Bluetooth on/off, Headphones, a search for nearby devices, pairing and unpairing |
+| **Music** | a remote for the music your phone plays: title, artist, progress; play/pause, next, previous by touch or with the iPod's buttons, Volume +/− for the phone's volume. The sound stays on the phone |
+| **Notifs** | your phone's last 20 notifications ([section 5](#5-your-phones-notifications)); a new one also shows for 5 seconds as a banner at the top of any screen |
+| **Remote** | buttons sent by your computer, which run commands on it ([section 7](#7-tools-for-the-computer)) |
+| **Tools** | **Shell** (a terminal with an on-screen keyboard), **Test BT** (Bluetooth start-up check), **PC link** (lines of text with a Linux computer), **Mobile** (a Bluetooth serial port for a phone terminal app) |
 
-Pourquoi l'app iOS : le résident NanoApps (`system/silver_resident`,
-`hb_try_preboot_ios`) ne lance avant l'écran d'accueil **que** l'app
-d'identifiant `hb.ios`. C'est donc elle qui doit savoir démarrer Linux.
+### Music
 
-## Limites à garder en tête
+The first time: open **Music** on the iPod (it becomes visible for 3
+minutes), then on the phone: Settings, Bluetooth, pair a new device,
+**iPod nano**. The iPod shows the phone's address at the top once linked:
+put it in `NANOPEN_PHONE` in `.env` if you like. Then start some music on
+the phone. Play/pause, next, previous and the volume go through Bluetooth
+HID keys (Android ignores most AVRCP commands): if a line "For pause, next
+and volume..." shows under the buttons, on the phone tap Bluetooth,
+iPod nano, **Connect**.
 
-- **Rien n'est conservé** : Linux tourne en mémoire vive et ne peut pas écrire
-  sur l'iPod. Ce qui doit durer part vers le PC en Bluetooth.
-- **Mémoire** : le Bluetooth allumé prend 3,8 Mo de programmes décompressés
-  dans `/tmp`, 7,6 Mo avec le son, sur 62 Mo.
-- **Téléphone** : Android (Musique, Notifs, le port série de la tuile
-  Mobile) ; pas d'iPhone.
-  Le lien PC (tuile Lien PC, L2CAP) reste réservé à un PC sous Linux.
-- **Bluetooth** : classique seulement (L2CAP, RFCOMM ; pas de LE). Vers un
-  PC, l'iPod attend et c'est le PC (Linux) qui appelle, 0,5 Ko/s du PC vers
-  l'iPod. Casque Bluetooth **pas essayé**.
-- **Pas de mise en veille** sous Linux : l'écran reste allumé. Un iPod qui
-  démarre toujours sur Linux, c'est un iPod qu'il faut penser à éteindre.
-- Le détail : [linux/docs/BLUETOOTH.md](linux/docs/BLUETOOTH.md),
-  [linux/docs/APPS.md](linux/docs/APPS.md) (écrire une app),
-  [linux/docs/TELECOMMANDE.md](linux/docs/TELECOMMANDE.md),
-  [linux/docs/MUSIQUE.md](linux/docs/MUSIQUE.md),
-  [linux/docs/NOTIFS.md](linux/docs/NOTIFS.md). Les trois premiers
-  viennent d'OSoniPodNano-perso : ils citent parfois des tuiles ou des
-  commandes (`make perso`, Musique, Chat) qui ne sont plus dans NanoPen.
+Details, screens and troubleshooting (in French):
+[linux/docs/MUSIQUE.md](linux/docs/MUSIQUE.md).
 
-## Crédits et licences
+### Mobile: text with a phone (not tried yet)
 
-- [nfzerox](https://github.com/nfzerox) et les autres auteurs de NanoApps :
-  l'installateur, le résident, le SDK, l'Auto-Boot. MIT
+**Tools**, **Mobile**: the iPod becomes visible for 3 minutes and opens a
+**Bluetooth serial port** (RFCOMM, SPP profile), which Bluetooth terminal
+apps use (on Android, for instance "Serial Bluetooth Terminal"). Pair
+"iPod nano" (code `0000` if asked), connect from the app: what the phone
+sends shows on the iPod, and a line typed on the iPod goes to the phone.
+While the tile is open, **any device nearby can pair without a code**:
+close it when you are done. Nothing the phone sends is run, it is only
+shown.
+
+### Sound to headphones (not tried yet)
+
+**Settings**, Bluetooth on: the **Headphones** line unpacks the sound
+programs (bluealsa) and starts them; a second tap stops them and gives the
+memory back. In the Shell: `bt audio on`, `bt audio off`. To have it from
+start-up: `make PERSO_ARGS=btaudio`.
+
+| Bluetooth | Programs unpacked in RAM |
+|---|---|
+| off | none (the two archives stay inside `linux.bin`: 0.9 + 1.2 MB) |
+| on, without sound (at start-up) | 3.8 MB: dbus-daemon, dbus-send, bluetoothd, btaddr, btserial |
+| on, with sound | 7.6 MB: plus bluealsa, bluealsa-cli, btpcm |
+
+## 5. Your phone's notifications
+
+The Android app in [`android/`](android/), **NanoPen Notifs**, sends each
+notification of the phone to the iPod over Bluetooth: a 5-second banner at
+the top of the iPod's screen, over whatever app is open, and the last 20 in
+**Notifs** (in RAM only). Media players' notifications are left out. The
+app follows the phone's language (English or French).
+
+### Build the app
+
+You need Java 17 and the Android SDK (platform 34). Without Android
+Studio and without sudo, in `~/Android` (about 1 GB):
+
+```sh
+mkdir -p ~/Android/jdk-17 ~/Android/Sdk/cmdline-tools && cd /tmp
+curl -fLo jdk17.tar.gz "https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jdk/hotspot/normal/eclipse"
+tar -xzf jdk17.tar.gz -C ~/Android/jdk-17 --strip-components=1
+curl -fLo cmdline.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+unzip -q cmdline.zip -d ~/Android/Sdk/cmdline-tools && mv ~/Android/Sdk/cmdline-tools/cmdline-tools ~/Android/Sdk/cmdline-tools/latest
+export JAVA_HOME=~/Android/jdk-17 ANDROID_HOME=~/Android/Sdk
+yes | ~/Android/Sdk/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null
+~/Android/Sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0"
+```
+
+Then, for each build:
+
+```sh
+cd NanoPen/android
+export JAVA_HOME=~/Android/jdk-17 ANDROID_HOME=~/Android/Sdk
+./gradlew test assembleDebug        # the tests, then the APK
+```
+
+The first time, `gradlew` downloads Gradle and the Android plugin (a few
+minutes). The APK is `android/app/build/outputs/apk/debug/app-debug.apk`
+(about 850 KB), signed with your computer's debug key: enough to install
+it yourself, not to publish it.
+
+### Install it on the phone
+
+**With the USB cable and `adb` (advised).** Once, on the phone: Settings,
+About phone, tap **Build number** 7 times (the developer options appear),
+then Settings, System, Developer options, **USB debugging**. Plug the phone
+in, accept "Allow USB debugging?", then:
+
+```sh
+adb devices                                                   # the phone, "device"
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+`-r` replaces a version already installed (its settings are kept).
+
+**Without a cable.** Copy `app-debug.apk` to the phone, open it in the
+Files app, allow "Install unknown apps" for it, then **Install**. Android
+13 and newer then block the notification access ("restricted setting"):
+Settings, Apps, **NanoPen Notifs**, the ⋮ menu at the top right, **Allow
+restricted settings**.
+
+### Set it up
+
+1. **The iPod**: Linux running, wait a minute for Bluetooth. Open
+   **Notifs**: "Waiting for the phone" under the title.
+2. **Pair** the phone with the iPod if it is not: open **Music** on the
+   iPod (visible for 3 minutes), then pair **iPod nano** on the phone.
+3. **The app**, on the phone:
+   1. **Open the setting**, turn on **NanoPen Notifs**, confirm;
+   2. **Allow** ("Nearby devices");
+   3. tick **iPod nano** in the list;
+   4. **Status** turns to "Linked to iPod nano" within seconds, and the
+      iPod's Notifs shows "Phone linked".
+4. **Send a test notification** (the app's button): a banner on the iPod
+   for 5 seconds, then the notification in Notifs.
+
+In the app, untick the apps whose notifications should stay on the phone;
+"Ignore silent notifications" is on by default. If the notifications stop
+after a few hours, Android has stopped the app: Settings, Apps,
+NanoPen Notifs, Battery, **Unrestricted**.
+
+If the link drops (iPod off, out of reach), the app calls again after 5 s,
+10, 20... up to 2 minutes, at once when a new notification comes or when
+the iPod calls it; what was not delivered goes at the next link (20 at
+most). Try it without the phone: `python3 linux/perso/pc/notif.py
+IPOD_ADDRESS "Hello" "From the PC"` from a Linux computer, or in the iPod's
+Shell:
+
+```sh
+echo '{"app":"Test","title":"Hello","text":"It works"}' | /tmp/bt/bin/btnotif -
+```
+
+The protocol, the filter rules, the tests and every problem met so far are
+in [linux/docs/NOTIFS.md](linux/docs/NOTIFS.md) (in French).
+
+## 6. Keep the Bluetooth pairing across restarts
+
+Linux keeps its pairings in RAM and cannot write to the iPod's disk: at
+each start the iPod has forgotten the phone (the phone has not), and you
+would have to pair again. The computer can write them for it. **Once**,
+with the phone paired and Linux running:
+
+1. On the iPod: **Settings**, **Console** on, the iPod on its cable.
+2. On the computer:
+
+   ```sh
+   cd NanoPen/linux
+   python3 perso/pc/bt-keys.py            # -> build/nanopen-bt-keys.tar
+   ```
+
+3. Back to the iPod's software (Power 2 s, Volume + held), then
+   `./start remount`, `make copy`, `./start eject`.
+
+`make copy` puts the keys in `iOS/nanopen-bt-keys.tar`, and `bt on` brings
+them back at each start, before bluetoothd starts. From then on, at each
+start the iPod **calls the phone first** (`NANOPEN_PHONE`, else every paired
+phone), the app links at once, and Music finds the phone without pairing
+again.
+
+- A phone paired again ("Forget", then pair) has a new key: run
+  `bt-keys.py` again, then `make copy`.
+- **This file holds the link keys**: whoever has it can pass for the iPod
+  to your phone. It stays in `build/` (out of git, readable by you only)
+  and on the iPod. To forget them: delete `iOS/nanopen-bt-keys.tar` on the
+  iPod and `build/nanopen-bt-keys.tar`.
+- `python3 perso/pc/bt-keys.py --show` lists the iPod's pairings without
+  writing anything.
+
+## 7. Tools for the computer
+
+All in `linux/perso/pc/`, Python 3, for a Linux computer. Run them from
+`NanoPen/linux`.
+
+| Tool | What it does | Needs |
+|---|---|---|
+| `remote.py [ADDRESS]` | the computer's side of the **Remote** tile: the list of buttons, and the command each one starts on the computer | Bluetooth |
+| `btlink.py ADDRESS` | lines of text each way with the **PC link** tile (one L2CAP channel) | Bluetooth |
+| `notif.py ADDRESS "Title" ["Text"]` | sends a notification to the iPod, as the Android app does | Bluetooth |
+| `ipod.py log`, `ipod.py sh 'CMD'`, `ipod.py put FILE`, `ipod.py try APP` | the kernel's log, commands in a shell on the iPod, a file into its RAM, an app run on its screen without a new `linux.bin` | the USB console |
+| `bt-keys.py [--show]` | saves the iPod's Bluetooth pairings for its next starts ([section 6](#6-keep-the-bluetooth-pairing-across-restarts)) | the USB console |
+| `../get-bt-patch.py` | reads the Bluetooth chip's patch from the iPod ([section 2](#the-bluetooth-chips-patch-once)) | the iPod on its own software, sudo |
+
+**The USB console**: on the iPod, **Settings**, **Console** on (it is off
+at each start), the iPod on its cable. The computer sees a serial port,
+`/dev/ttyACM0`; your user must be in the `dialout` group
+(`sudo usermod -aG dialout $USER`, then log in again) and `python3-serial`
+must be installed.
+
+**The iPod's address**: the Remote tile shows it while it waits for the
+computer. It is `20:78:A0:0A:AA:AA` on every iPod running this Linux, so
+`ADDRESS` can usually be left out.
+
+**The Remote tile.** Leave `python3 perso/pc/remote.py` running on the
+computer (in a terminal of your desktop session); open **Remote** on the
+iPod: the buttons show within ten seconds. To add a button, add a line to
+`COMMANDS` in `remote.py` and start it again; nothing changes on the iPod:
+
+```python
+COMMANDS = {
+    "Open Firefox": ["firefox"],
+    "Volume +": ["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+"],
+    "Volume -": ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"],
+    "Mute": ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"],
+    "Lock": ["loginctl", "lock-session"],
+}
+```
+
+The computer only ever runs the commands of this list, but nothing proves
+that the device asking is your iPod (the address is shared, see above):
+only put harmless commands there. The protocol:
+[linux/docs/TELECOMMANDE.md](linux/docs/TELECOMMANDE.md) (in French).
+
+## 8. Languages
+
+Everything the iPod shows on its screen is in one file per language, in
+[`linux/lang/`](linux/lang/): `en.txt` (English, the reference) and
+`fr.txt` (French). The language is chosen when `linux.bin` is built, with
+`NANOPEN_LANG` in `linux/.env` (English when it is not set); it cannot be
+changed on the iPod.
+
+```sh
+echo NANOPEN_LANG=fr >> linux/.env
+cd linux && make && make copy        # then the iPod speaks French
+```
+
+**Adding a language**:
+
+1. `cp lang/en.txt lang/de.txt` (the language's code as the name);
+2. translate the text between the quotes, keeping each `%s` and `%d` in
+   the same order. The head of `en.txt` explains the format and how much
+   room each text has on the screen;
+3. `NANOPEN_LANG=de` in `.env`, then `make`.
+
+`make` checks the file as it builds (`tools/lang.py`): a key you left out
+shows the English text and `make` names it; a key that is not in `en.txt`,
+or a `%s` that changed, stops the build; a letter the iPod's font cannot
+draw (it shows as `?`) gives a warning. `python3 tools/lang.py --check`
+checks every language without building. The font draws ASCII plus most
+Western European accented letters (`é è à ç ñ ö ß`...): the full list is at
+the top of `lang/en.txt`.
+
+The Android app has its own text, in `android/app/src/main/res/values/strings.xml`
+(English) and `values-fr/strings.xml` (French); a `values-XX/strings.xml`
+adds a language there.
+
+## 9. Write your own app
+
+An app is one C file, `linux/perso/apps/NAME.c`, which becomes
+`/apps/NAME` in `linux.bin`; it draws with `linux/initramfs/ui.h` (240 ×
+432 pixels, one 8 × 8 font scaled up, touch and buttons) and is linked
+statically with musl. `linux/perso/template/hello.c` is the one to copy:
+
+```sh
+cd NanoPen/linux
+cp perso/template/hello.c perso/apps/mine.c
+sed -i 's/hello/mine/g; s/HELLO/MINE/g' perso/apps/mine.c
+for f in lang/en.txt lang/fr.txt; do
+	grep '^HELLO_' $f | sed 's/^HELLO_/MINE_/' > keys.tmp && cat keys.tmp >> $f
+done; rm keys.tmp
+```
+
+Change the `MINE_...` lines at the end of the `lang/` files, add a line to
+`tiles[]` in `perso/home.c`, before the Tools line:
+
+```c
+	{ L_HOME_MINE, L_HOME_MINE_HINT, 0x03, 0xff9a6700u, { "/apps/mine", NULL } },
+```
+
+with its name in `lang/en.txt` (and `fr.txt`):
+
+```
+HOME_MINE            = "Mine"
+HOME_MINE_HINT       = "my first app"
+```
+
+then `make` and `make copy`. Without a new `linux.bin`,
+`python3 perso/pc/ipod.py try build/apps/mine` sends the app over the USB
+console and runs it on the iPod's screen. `make run` boots `linux.bin` in
+the NanoEmu emulator (installed as OSoniPodNano-perso explains).
+
+The full guide (drawing, touch, buttons, lists, Bluetooth, tests) is
+[linux/docs/APPS.md](linux/docs/APPS.md), and Bluetooth from an app is
+[linux/docs/BLUETOOTH.md](linux/docs/BLUETOOTH.md) (both in French). Code
+and comments are in English; the screen's text goes in `lang/`.
+
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| `make copy`: `nothing is mounted at /mnt/nanoapps-ipod` | `./start remount` in `nanoapps/` first |
+| Test BT does not say `=> WORKING`, or finds nothing | the chip's patch is missing: `perso/get-bt-patch.py`, then `make copy` |
+| The BT label stays grey | Bluetooth did not start: **Tools**, **Test BT** says why; `cat /tmp/bt-boot.log` in the Shell shows what `bt on` said at start-up |
+| Music: "No link" with `Authentication Failed` | the phone has an old key: forget the iPod on the phone and pair again |
+| Music: only play works | on the phone: Bluetooth, iPod nano, **Connect** (the HID keys) |
+| Notifs: "Waiting for the phone" forever | the app's three steps; the phone paired with the iPod since its last start ([section 6](#6-keep-the-bluetooth-pairing-across-restarts)) |
+| Phone app: "the iPod does not answer" | iPod off, in its own software, its Bluetooth off, or restarted without the kept pairing |
+| Phone app: step 1 greyed out, "restricted setting" | Allow restricted settings ([section 5](#install-it-on-the-phone)) |
+| `remote.py`: "the iPod answers, but its Remote app is not open" | normal while the tile is closed: open it |
+| A graphical app does not open from Remote ("cannot open display") | start `remote.py` from a terminal of your desktop, not over SSH |
+| The iPod restarts into Linux again and again | hold **Volume +** while it restarts ([section 3](#getting-back-to-the-ipods-own-software)) |
+
+The logs are in the iPod's RAM: `/tmp/btmedia.log` (Music),
+`/tmp/btnotif.log` (notifications; the app's name only, never what a
+notification says), `/tmp/bt-boot.log`. Read them in the Shell (**Tools**,
+**Shell**: `cat /tmp/btnotif.log`) or from the computer:
+`python3 perso/pc/ipod.py sh 'cat /tmp/btnotif.log'`.
+
+## Undo everything
+
+From the computer, the iPod mounted with `./start remount`:
+
+| To remove | Do |
+|---|---|
+| the automatic start | delete `iOS/.autoboot` (or hold a button at start-up, with `b=1`) |
+| Linux | delete `iOS/linux.bin`, `iOS/bcm2076b1_patchram.hcd` and `iOS/nanopen-bt-keys.tar` |
+| Bluetooth at start-up | build with `make PERSO_ARGS=nobt`, then `make copy` |
+| NanoPen's iOS app | install the NanoApps one again from its own repository (`./start install ios`) |
+| the Android app | uninstall NanoPen Notifs on the phone |
+
+If the iPod no longer starts its own software at all (it never happened so
+far): LeUnBrIck (a nano 7G recovery tool) and an iTunes/Finder restore.
+
+## Limits
+
+- **Nothing is kept**: Linux runs in RAM and cannot write to the iPod.
+  What must last goes to a computer over Bluetooth. The one exception,
+  written by the computer: the pairings kept by `bt-keys.py`.
+- **Memory**: 62 MB for Linux; Bluetooth takes 3.8 MB of unpacked
+  programs in `/tmp`, 7.6 MB with sound. The home screen shows what is
+  left.
+- **Phones**: Android (Music, notifications, Mobile). No iPhone.
+- **Bluetooth**: classic only (L2CAP, RFCOMM; no Bluetooth LE). Towards a
+  computer, the iPod waits and the computer (Linux) calls, about 0.5 KB/s
+  from the computer to the iPod. Every iPod running this Linux has the same
+  address, `20:78:A0:0A:AA:AA`.
+- **No sleep** in Linux: the screen stays on. An iPod that always starts
+  Linux is an iPod you must remember to turn off (Power 2 s, then the iPod's
+  own way).
+- No battery level, no brightness setting, no accelerometer: there are no
+  drivers for them yet.
+
+## What changed from the originals
+
+| Files | Change |
+|---|---|
+| `nanoapps/apps/ios/ios.c` | Shimku's iOS app (NanoApps, branch `claude/os-tiles`, `e52fae7`), which can start Linux, instead of nfzerox's. Plus: `linux.bin` in `iOS/.autoboot` starts Linux at power-on, through the same path and checks as its "Linux" line. If Linux cannot start, the iPod finishes starting normally |
+| `nanoapps/apps/linux/` | the Linux tile: the same `ios.c`, built with `BOOT_TARGET="linux"` |
+| `linux/initramfs/init` | `bt on` in the background at start-up, only if the patch is on the iPod and without `nobt` on the kernel command line; `btaudio` adds the sound |
+| `linux/bt/bt`, `linux/bt/bt.mk` | two archives instead of one: `bt on` no longer starts bluealsa, `bt audio on/off` adds or removes the sound; the pairings are restored from `iOS/nanopen-bt-keys.tar`; one `bt on` at a time |
+| `linux/bt/btserial.c`, `btmedia.c`, `btnotif.c` | one program with several names (one static copy of libdbus): the serial port for a phone, the music remote (AVRCP, HID keys), the notifications (RFCOMM channel 3, the banner, the call to the phone at start) |
+| `linux/perso/home.c`, `linux/perso/apps/` | the home screen as a vertical list with Settings, Music, Notifs, Remote and Tools; the clock, free memory and BT in the top bar; Home held 1 s closes the open app |
+| `linux/kernel/arch/arm/mach-nano7/buttons.c` | Power held 2 s (instead of Home) restarts the iPod into its own software |
+| `linux/lang/`, `linux/tools/lang.py` | every on-screen text in one file per language, chosen at build time |
+| `linux/.env.example`, `linux/Makefile` | your settings in `.env`, copied to `/etc/nanopen.env` on the iPod; one `linux.bin` (`build/linux.bin`) instead of a base bundle plus a personal layer |
+| `linux/kernel/nano7.config` | `CONFIG_BT_RFCOMM=y` (sockets only, no `/dev/rfcomm`) |
+| `linux/bt/main.conf` | `Experimental = true`, for `ConnectDevice` (reaching the phone of `.env` without a search) |
+| `android/` | new: the NanoPen Notifs app |
+
+Why the iOS app: the NanoApps resident (`system/silver_resident`,
+`hb_try_preboot_ios`) only starts the app whose identifier is `hb.ios`
+before the home screen. So that is the one that must know how to start
+Linux.
+
+## Credits and licences
+
+- [nfzerox](https://github.com/nfzerox) and the other authors of NanoApps:
+  the installer, the resident, the SDK, the Auto-Boot. MIT
   ([nanoapps/LICENSE](nanoapps/LICENSE)).
-- [Nikita Shimkus](https://github.com/Shimku) : OSoniPodNano (le noyau, ses
-  pilotes, le Bluetooth sous Linux, l'app iOS qui démarre Linux).
-- [OSoniPodNano-perso](https://github.com/TomuCard/OSoniPodNano-perso) :
-  l'accueil en français, les apps, le Bluetooth vers le PC.
-- Chaque fichier source de `linux/` nomme sa licence (MIT ou GPL-2.0, voir
-  [linux/LICENSE](linux/LICENSE) et [linux/LICENSES](linux/LICENSES)).
-- Le correctif de la puce Bluetooth (`bcm2076b1_patchram.hcd`) appartient à
-  Broadcom et Apple : il n'est pas dans ce dépôt et ne doit pas y entrer.
+- [Nikita Shimkus](https://github.com/Shimku): OSoniPodNano (the kernel,
+  its drivers, Bluetooth under Linux, the iOS app that starts Linux).
+- [OSoniPodNano-perso](https://github.com/TomuCard/OSoniPodNano-perso):
+  the home screen, the apps, Bluetooth to the computer.
+- Each source file of `linux/` names its licence (MIT or GPL-2.0, see
+  [linux/LICENSE](linux/LICENSE) and [linux/LICENSES](linux/LICENSES)).
+- The Bluetooth chip's patch (`bcm2076b1_patchram.hcd`) belongs to
+  Broadcom and Apple: it is not in this repository and must never be.
+
+The detailed documents in [`linux/docs/`](linux/docs/) are in French:
+[APPS.md](linux/docs/APPS.md) (writing an app),
+[BLUETOOTH.md](linux/docs/BLUETOOTH.md),
+[MUSIQUE.md](linux/docs/MUSIQUE.md) (music remote),
+[NOTIFS.md](linux/docs/NOTIFS.md) (notifications),
+[TELECOMMANDE.md](linux/docs/TELECOMMANDE.md) (the Remote tile). Their
+commands and file names are the same in English.

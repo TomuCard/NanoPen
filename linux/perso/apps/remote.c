@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * telecommande: buttons on the iPod that start things on a computer, over
- * Bluetooth. The computer's side is perso/pc/telecommande.py: it holds the
+ * remote: buttons on the iPod that start things on a computer, over
+ * Bluetooth. The computer's side is perso/pc/remote.py: it holds the
  * list of buttons and what each one runs. The iPod only shows what it is
  * sent, so a new button needs no new linux.bin.
  *
@@ -17,9 +17,10 @@
  * Bluetooth is turned on ("bt on") if it is off. The buttons are a
  * vertical list, as on the home screen (initramfs/ui.h, ui_list): a tap
  * on a line, or Volume + / - then Play/pause, sends it; a drag scrolls.
- * Home goes back to the home screen, which closes the channel.
+ * Home goes back to the home screen, which closes the channel. The text is
+ * in lang/NANOPEN_LANG.txt (L_REM_...).
  *
- * For tests: lines written to the FIFO /tmp/telecommande.test, if it is
+ * For tests: lines written to the FIFO /tmp/remote.test, if it is
  * there when the app starts, are taken as messages from the computer.
  */
 #include <poll.h>
@@ -29,7 +30,7 @@
 #include "l2cap.h"
 
 #define PSM       0x1003
-#define TEST_FIFO "/tmp/telecommande.test"
+#define TEST_FIFO "/tmp/remote.test"
 
 #define C_BG     0xff0d1117u
 #define C_BAR    0xff161b22u
@@ -43,7 +44,7 @@
 
 enum { STARTING, NO_BT, WAITING, LINKED };
 
-static char btn[MAX_BTN][NAME_LEN], status[80], own[18] = "ADRESSE";
+static char btn[MAX_BTN][NAME_LEN], status[80], own[18] = L_ADDRESS;
 static int state = STARTING;
 static struct ui_list list = { 0, 0, 0, -1, LIST_Y, LIST_B, 0, 0, 0 };
 
@@ -59,22 +60,22 @@ static void draw(void)
 {
 	ui_rect(0, 0, VW, VH, C_BG);
 	if (!list.n) {
-		ui_text_wrap_c(VW / 2, 80, state == STARTING ? "Bluetooth..." : state == NO_BT ? "Pas de Bluetooth" :
-			       state == WAITING ? "En attente du PC" : "PC connecté", 2, C_TEXT, VW - 16, 2);
+		ui_text_wrap_c(VW / 2, 80, state == STARTING ? L_BT_STARTING : state == NO_BT ? L_NO_BT :
+			       state == WAITING ? L_REM_WAITING : L_REM_LINKED, 2, C_TEXT, VW - 16, 2);
 		if (state == STARTING)
-			ui_text_wrap_c(VW / 2, 140, "Mise en route, 1 minute au plus.", 1, C_DIM, VW - 16, 2);
+			ui_text_wrap_c(VW / 2, 140, L_BT_STARTING_NOTE, 1, C_DIM, VW - 16, 2);
 		if (state == NO_BT)
-			ui_text_c(VW / 2, 140, "Voir Outils, Test BT.", 1, C_DIM);
+			ui_text_wrap_c(VW / 2, 140, L_NO_BT_NOTE, 1, C_DIM, VW - 16, 2);
 		if (state == WAITING) {
-			ui_text_wrap_c(VW / 2, 140, "Sur le PC, dans le dossier du projet :", 1, C_DIM, VW - 16, 2);
+			ui_text_wrap_c(VW / 2, 140, L_REM_ON_PC, 1, C_DIM, VW - 16, 2);
 			/* the command, cut where it reads well: 28 letters a line */
 			ui_text_c(VW / 2, 176, "python3 perso/pc/", 1, C_TEXT);
-			ui_text_c(VW / 2, 190, "telecommande.py", 1, C_TEXT);
+			ui_text_c(VW / 2, 190, "remote.py", 1, C_TEXT);
 			ui_text_c(VW / 2, 204, own, 1, C_TEXT);
-			ui_text_c(VW / 2, 236, "Les boutons viennent du PC.", 1, C_DIM);
+			ui_text_wrap_c(VW / 2, 236, L_REM_FROM_PC, 1, C_DIM, VW - 16, 2);
 		}
 		if (state == LINKED)
-			ui_text_c(VW / 2, 140, "Aucun bouton reçu.", 1, C_DIM);
+			ui_text_wrap_c(VW / 2, 140, L_REM_NO_BUTTON, 1, C_DIM, VW - 16, 2);
 	}
 	for (int i = ui_list_first(&list), y; i < list.n && (y = ui_list_y(&list, i)) < LIST_B; i++) {
 		int hi = ui_list_row(&list, i, y);
@@ -86,8 +87,8 @@ static void draw(void)
 	}
 	ui_list_bar(&list);
 	ui_rect(0, 0, VW, LIST_Y, C_BAR);
-	ui_text(8, 8, "Télécommande", 1, C_TEXT, 0);
-	ui_text(VW - 8 - ui_text_w("Home : retour", 1), 8, "Home : retour", 1, C_DIM, 0);
+	ui_text(8, 8, L_REM_TITLE, 1, C_TEXT, 0);
+	ui_text(VW - 8 - ui_text_w(L_BACK_HINT, 1), 8, L_BACK_HINT, 1, C_DIM, 0);
 	ui_rect(0, LIST_B, VW, VH - LIST_B, C_BG);
 	ui_text_wrap(8, LIST_B + 6, status, 1, C_DIM, VW - 16, 2);
 	ui_flush();
@@ -102,7 +103,7 @@ static void message(const char *m)
 		ui_list_fix(&list);
 	} else if (!strncmp(m, "button ", 7) && m[7] && list.n < MAX_BTN) {
 		snprintf(btn[list.n++], NAME_LEN, "%s", m + 7);
-		printf("telecommande: buttons %d\n", list.n);
+		printf("remote: buttons %d\n", list.n);
 	} else if (!strncmp(m, "status ", 7)) {
 		snprintf(status, sizeof(status), "%s", m + 7);
 	}
@@ -115,11 +116,11 @@ static void press(int ch, int i)
 	int n = snprintf(m, sizeof(m), "press %s", btn[i]);
 
 	if (ch >= 0 && send(ch, m, n, MSG_NOSIGNAL | MSG_DONTWAIT) == n) {
-		snprintf(status, sizeof(status), "%s : envoyé", btn[i]);
-		printf("telecommande: press %s\n", btn[i]);
+		snprintf(status, sizeof(status), L_REM_SENT, btn[i]);
+		printf("remote: press %s\n", btn[i]);
 	} else {
-		snprintf(status, sizeof(status), "%s : pas de PC, rien envoyé", btn[i]);
-		printf("telecommande: press %s (not sent)\n", btn[i]);
+		snprintf(status, sizeof(status), L_REM_NOT_SENT, btn[i]);
+		printf("remote: press %s (not sent)\n", btn[i]);
 	}
 	fflush(stdout);
 }
@@ -145,7 +146,7 @@ int main(void)
 	size_t tlen = 0;
 
 	if (ui_open() < 0 || (ts = ui_input("touch")) < 0) {
-		fprintf(stderr, "telecommande: no screen or touch\n");
+		fprintf(stderr, "remote: no screen or touch\n");
 		return 1;
 	}
 	keys = ui_input("buttons");
@@ -153,19 +154,19 @@ int main(void)
 	if (tty >= 0)
 		ioctl(tty, KDSETMODE, KD_GRAPHICS);
 	test = open(TEST_FIFO, O_RDWR | O_NONBLOCK | O_CLOEXEC);
-	printf("telecommande: ready\n");
+	printf("remote: ready\n");
 	fflush(stdout);
 	draw();
 	if (bluetooth_on())
 		wait = l2_listen(PSM);
 	if (wait < 0) {
 		state = NO_BT;
-		printf("telecommande: no Bluetooth channel: %s\n", strerror(errno));
+		printf("remote: no Bluetooth channel: %s\n", strerror(errno));
 	} else {
 		state = WAITING;
 		l2_connectable();
 		l2_own_addr(own);
-		printf("telecommande: waiting on PSM 0x%04x\n", PSM);
+		printf("remote: waiting on PSM 0x%04x\n", PSM);
 	}
 	fflush(stdout);
 	ui_drain(ts);		/* touches made while Bluetooth came up */
@@ -189,8 +190,8 @@ int main(void)
 				state = LINKED;
 				list.n = 0;
 				ui_list_fix(&list);
-				snprintf(status, sizeof(status), "PC connecté");
-				printf("telecommande: channel open\n");
+				snprintf(status, sizeof(status), "%s", L_REM_LINKED);
+				printf("remote: channel open\n");
 				fflush(stdout);
 			}
 			continue;
@@ -207,7 +208,7 @@ int main(void)
 				list.n = 0;
 				ui_list_fix(&list);
 				status[0] = 0;
-				printf("telecommande: channel closed\n");
+				printf("remote: channel closed\n");
 				fflush(stdout);
 			}
 		}
@@ -226,7 +227,7 @@ int main(void)
 		}
 		while (keys >= 0 && read(keys, &e, sizeof(e)) == sizeof(e)) {
 			if (e.type == EV_KEY && e.value == 1 && e.code == KEY_HOME) {
-				printf("telecommande: back\n");
+				printf("remote: back\n");
 				return 0;
 			}
 			if ((i = ui_list_key(&list, &e, &redraw)) >= 0)

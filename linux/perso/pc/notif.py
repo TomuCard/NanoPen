@@ -7,7 +7,7 @@ no root.
 
   python3 perso/pc/notif.py ADDRESS "Title" ["Text"] [--app NAME]
 
-ADDRESS is the iPod's Bluetooth address (the Télécom. tile shows it). The
+ADDRESS is the iPod's Bluetooth address (the Remote tile shows it). The
 iPod has Bluetooth on (btnotif then waits on RFCOMM channel 3). The first
 time, the link pairs the computer with the iPod on its own ("Just Works").
 Prints what the iPod answers: "ok" (kept and shown) or "err".

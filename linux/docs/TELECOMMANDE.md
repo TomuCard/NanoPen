@@ -1,17 +1,22 @@
 # La télécommande
 
+> Les noms de tuiles cités ici sont ceux de l'iPod compilé en français
+> (`NANOPEN_LANG=fr` dans `linux/.env`). En anglais, la langue par défaut :
+> Réglages = Settings, Musique = Music, Télécom. = Remote,
+> Outils = Tools, Lien PC = PC link.
+
 Des boutons sur l'iPod qui lancent des commandes sur un PC sous Linux, en
 Bluetooth. Essayée sur le vrai iPod le 8 décembre 2026.
 
 <p>
-  <img src="img/telecommande-attente.png" width="400" alt="L'écran d'attente de la télécommande">
-  <img src="img/telecommande.png" width="400" alt="Les boutons envoyés par le PC">
+  <img src="img/remote-waiting.png" width="240" alt="L'écran d'attente de la télécommande">
+  <img src="img/remote.png" width="240" alt="Les boutons envoyés par le PC">
 </p>
 
 | Côté | Fichier | Rôle |
 |---|---|---|
-| iPod | `perso/apps/telecommande.c` (tuile **Télécom.**) | affiche les boutons qu'on lui envoie, dit lequel a été touché |
-| PC | `perso/pc/telecommande.py` | tient la liste des boutons et lance les commandes |
+| iPod | `perso/apps/remote.c` (tuile **Télécom.**, **Remote** en anglais) | affiche les boutons qu'on lui envoie, dit lequel a été touché |
+| PC | `perso/pc/remote.py` | tient la liste des boutons et lance les commandes |
 
 **La liste des boutons est sur le PC.** Ajouter, renommer ou retirer un bouton
 ne demande ni de recompiler ni de recopier quoi que ce soit sur l'iPod.
@@ -21,7 +26,7 @@ ne demande ni de recompiler ni de recopier quoi que ce soit sur l'iPod.
 1. Sur le PC, dans un terminal de ta session graphique, à la racine du dépôt :
 
    ```sh
-   python3 perso/pc/telecommande.py
+   python3 perso/pc/remote.py
    ```
 
    Laisse-le tourner. Il appelle l'iPod toutes les 3 secondes.
@@ -35,9 +40,11 @@ ne demande ni de recompiler ni de recopier quoi que ce soit sur l'iPod.
    | Ligne du bas | Sens |
    |---|---|
    | `Nom : envoyé` | le message est parti |
-   | `Nom : lancé sur le PC` | le PC a démarré la commande |
-   | `Nom : échec sur le PC (code N)` | la commande s'est terminée en erreur |
-   | `Nom : inconnu du PC` | ce nom n'est pas dans la liste du PC |
+   | `Nom: started on the PC` | le PC a démarré la commande |
+   | `Nom: failed on the PC (code N)` | la commande s'est terminée en erreur |
+   | `Nom: unknown to the PC` | ce nom n'est pas dans la liste du PC |
+
+   Les trois dernières lignes viennent du PC (`remote.py`), en anglais.
    | `Nom : pas de PC, rien envoyé` | le canal est fermé |
 
 Les boutons sont une liste verticale : touche une ligne, ou descends avec
@@ -46,20 +53,20 @@ les boutons reviennent dès que tu rouvres l'app.
 
 Si l'écran d'attente de l'iPod affiche une adresse autre que
 `20:78:A0:0A:AA:AA`, donne-la au script :
-`python3 perso/pc/telecommande.py XX:XX:XX:XX:XX:XX`.
+`python3 perso/pc/remote.py XX:XX:XX:XX:XX:XX`.
 
 ## Ajouter un bouton
 
-Dans `perso/pc/telecommande.py`, une ligne de plus dans `COMMANDS`, puis
+Dans `perso/pc/remote.py`, une ligne de plus dans `COMMANDS`, puis
 relance le script :
 
 ```python
 COMMANDS = {
-    "Ouvrir Firefox": ["firefox"],
+    "Open Firefox": ["firefox"],
     "Volume +": ["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+"],
     "Volume -": ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"],
-    "Muet": ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"],
-    "Verrouiller": ["loginctl", "lock-session"],
+    "Mute": ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"],
+    "Lock": ["loginctl", "lock-session"],
     "Mes notes": ["xdg-open", "/home/moi/notes.txt"],          # un bouton de plus
 }
 ```
@@ -115,20 +122,20 @@ comme un message, et un appui sur le bouton affiche `press Essai`.
 Le script du PC écrit chaque événement avec l'heure :
 
 ```
-15:11:44 5 bouton(s) ; appel de l'iPod 20:78:A0:0A:AA:AA toutes les 3 s (Ctrl+C pour arrêter)
-15:11:44 l'iPod répond, mais l'app Télécommande n'y est pas ouverte
-15:12:10 iPod connecté : boutons envoyés
-15:12:31 bouton : Ouvrir Firefox -> firefox
+15:11:44 5 button(s); calling the iPod 20:78:A0:0A:AA:AA every 3 s (Ctrl+C to stop)
+15:11:44 the iPod answers, but its Remote app is not open
+15:12:10 iPod connected: buttons sent
+15:12:31 button: Open Firefox -> firefox
 ```
 
 | Ce que dit le PC | Quoi faire |
 |---|---|
-| `pas d'iPod à portée avec le Bluetooth en marche` | ouvre la tuile Télécom. sur l'iPod (elle allume le Bluetooth) ; rapproche l'iPod. Sans le correctif de la puce, la radio est muette : [INSTALLATION.md](INSTALLATION.md#4-le-correctif-de-la-puce-bluetooth). |
-| `l'iPod répond, mais l'app Télécommande n'y est pas ouverte` | normal tant que l'app est fermée ; ouvre-la. |
-| `échec : ... s'est terminé avec le code N` | la commande a démarré puis échoué. Lance-la à la main dans un terminal pour voir son message. |
-| `échec : [Errno 2] No such file or directory` | le programme n'existe pas sous ce nom sur le PC. |
+| `no iPod in reach with Bluetooth on` | ouvre la tuile Télécom. sur l'iPod (elle allume le Bluetooth) ; rapproche l'iPod. Sans le correctif de la puce, la radio est muette : [README](../../README.fr.md#le-correctif-de-la-puce-bluetooth-une-seule-fois). |
+| `the iPod answers, but its Remote app is not open` | normal tant que l'app est fermée ; ouvre-la. |
+| `failed: ... ended with code N` | la commande a démarré puis échoué. Lance-la à la main dans un terminal pour voir son message. |
+| `failed: [Errno 2] No such file or directory` | le programme n'existe pas sous ce nom sur le PC. |
 | une app graphique ne s'ouvre pas (« cannot open display ») | le script a été lancé hors de la session graphique (SSH, service). Lance-le depuis un terminal du bureau. |
-| `bouton inconnu, rien lancé` | l'iPod affiche encore une ancienne liste : ferme et rouvre l'app. |
+| `unknown button, nothing started` | l'iPod affiche encore une ancienne liste : ferme et rouvre l'app. |
 
 Sur l'iPod, « Pas de Bluetooth » à la place de l'écran d'attente : la mise en
 route a échoué ; **Outils**, **Test BT** dit pourquoi.
@@ -137,7 +144,7 @@ route a échoué ; **Outils**, **Test BT** dit pourquoi.
 
 - Le PC doit être sous Linux, avec le Bluetooth allumé.
 - Le PC appelle l'iPod toutes les 3 secondes tant que l'app n'est pas ouverte.
-- Les boutons Volume, Muet et Verrouiller fournis supposent PipeWire (`wpctl`)
+- Les boutons Volume, Mute et Lock fournis supposent PipeWire (`wpctl`)
   et systemd (`loginctl`) : c'est le cas d'Ubuntu avec GNOME.
 - Une seule liaison à la fois : un second PC qui se connecte prend la place du
   premier.

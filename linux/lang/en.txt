@@ -1,0 +1,189 @@
+# NanoPen: everything the iPod shows on its screen, in English.
+#
+# One file per language: lang/en.txt (this one, the reference), lang/fr.txt.
+# The language is chosen when linux.bin is built, with NANOPEN_LANG in
+# linux/.env (en when it is not set), and cannot be changed on the iPod.
+#
+# A new language: copy this file to lang/XX.txt (XX: the language's code,
+# such as de or es), translate the text between the quotes, set
+# NANOPEN_LANG=XX in linux/.env and run make. tools/lang.py checks the file
+# as it builds: a key left out shows the English text (make says which), a
+# %s or %d must stay, in the same order, and it warns about letters the
+# iPod's font cannot draw (they would show as ?).
+#
+# The format: KEY = "text", one per line; # starts a comment. In the text,
+# \" is a quote, \\ a backslash, \n a new line.
+#
+# Room on the screen: the iPod is 240 pixels wide. Small text is 8 pixels
+# a letter (30 letters a line), big text (titles of lines) 16 (14 letters,
+# 10 beside an icon). Longer text is cut with "..", or wrapped where the
+# screen has room for several lines.
+#
+# The font: letters A-Z, digits, punctuation, and these accented ones:
+# á à â ä å æ ç é è ê ë í ì î ï ñ ó ò ô ö ú ù û ü ÿ ß Ä Å Æ Ç É Ñ Ö Ü « » ° · £ •
+#
+# Keys starting with TERM_ or SH_ are shown by the terminal, which draws
+# plain ASCII only: their accents are taken off when it is built (é -> e).
+# SH_ keys are for the shell scripts of perso/scripts (they become shell
+# variables in /etc/nanopen-lang).
+
+# ---- shared ----
+BACK_HINT            = "Home: back"
+BT_STARTING          = "Bluetooth..."
+BT_STARTING_NOTE     = "Starting up, 1 minute at most."
+NO_BT                = "No Bluetooth"
+NO_BT_NOTE           = "See Tools, Test BT."
+ADDRESS              = "ADDRESS"
+
+# ---- home screen (perso/home.c) ----
+# names: 10 letters at most (16 pixels each beside the icon); hints: 21
+HOME_SETTINGS        = "Settings"
+HOME_SETTINGS_HINT   = "USB, Bluetooth"
+HOME_MUSIC           = "Music"
+HOME_MUSIC_HINT      = "on the phone"
+HOME_NOTIFS          = "Notifs"
+HOME_NOTIFS_HINT     = "messages, alerts"
+HOME_REMOTE          = "Remote"
+HOME_REMOTE_HINT     = "buttons for the PC"
+HOME_TOOLS           = "Tools"
+HOME_TOOLS_HINT      = "Shell, Test BT..."
+HOME_BACK            = "Back"
+HOME_BACK_HINT       = "to the home screen"
+HOME_SHELL           = "Shell"
+HOME_SHELL_HINT      = "commands"
+HOME_BTTEST          = "Test BT"
+HOME_BTTEST_HINT     = "start-up check"
+HOME_PCLINK          = "PC link"
+HOME_PCLINK_HINT     = "messages"
+HOME_MOBILE          = "Mobile"
+HOME_MOBILE_HINT     = "phone terminal"
+# the free memory, in the top bar
+HOME_MEM             = "%ld MB"
+
+# ---- Settings (initramfs/settings.c) ----
+SET_TITLE            = "Settings"
+SET_CONSOLE          = "Console"
+SET_CONSOLE_SUB      = "USB cable: %s"
+SET_WAIT             = "please wait..."
+SET_BT               = "Bluetooth"
+SET_BUSY             = "working..."
+SET_SOUND            = "Headphones"
+SET_SOUND_SUB        = "takes more memory"
+SET_SCAN             = "Search"
+SET_SCANNING         = "searching, 8 s..."
+SET_SCAN_SUB         = "nearby devices, 8 s"
+# what a tap on a device does; 9 letters at most (its address is beside)
+SET_DISCONNECT       = "Unlink"
+SET_CONNECT          = "Connect"
+SET_PAIR             = "Pair"
+SET_OFF_NOTE1        = "Off. The PC link needs it."
+SET_OFF_NOTE2        = "Once on: Headphones, for the sound."
+SET_OFF_NOTE3        = "Pairings are kept in RAM only."
+SET_SCAN_NOTE        = "Search, headphones in pairing mode."
+SET_SOUND_NOTE       = "Headphones: only for a headset."
+
+# ---- Music (perso/apps/music.c) ----
+MUS_TITLE            = "Music"
+MUS_PLAYING          = "Playing"
+MUS_PAUSED           = "Paused"
+MUS_PHONE            = "Phone"
+MUS_PREV             = "Previous"
+MUS_TOGGLE           = "Play / pause"
+MUS_NEXT             = "Next"
+MUS_KEEP_NEXT        = "At the next start, in .env:"
+MUS_KEEP_FIND        = "To find it again at the next start, in .env:"
+MUS_NOTHING          = "Nothing playing"
+MUS_NOTHING_NOTE     = "Start the music on the phone, or tap play."
+# %s: the iPod's Bluetooth name
+MUS_HID_HOWTO        = "For pause, next and volume: on the phone, Bluetooth, %s, Connect."
+MUS_HID_NONE         = "Keys unavailable: see /tmp/btmedia.log"
+MUS_PAIR             = "Pair your phone"
+MUS_PAIR_STEP        = "On the phone: Settings, Bluetooth, pair a new device,"
+# %s: the iPod's Bluetooth name
+MUS_PAIR_THEN        = "then \"%s\"."
+# %s: the PIN
+MUS_VISIBLE_OPEN     = "Visible while the app is open. Code: %s"
+# %d: minutes, %s: the PIN
+MUS_VISIBLE_MIN      = "Visible %d min. Code if it asks for one: %s"
+MUS_CONNECTING       = "Connecting..."
+MUS_CONNECTING_NOTE  = "The phone's Bluetooth must be on."
+MUS_PAIRING          = "Pairing..."
+MUS_PAIRING_NOTE     = "Accept the request on the phone."
+MUS_FAILED           = "No link"
+MUS_RETRY            = "New try every 15 seconds."
+# 31 letters at most
+MUS_NO_PHONE         = "No phone linked"
+
+# ---- Notifications (perso/apps/notifications.c) ----
+NOT_TITLE            = "Notifications"
+# the button: 8 letters at most
+NOT_CLEAR            = "Clear"
+NOT_SURE             = "Sure?"
+NOT_LINKED           = "Phone linked"
+NOT_WAITING          = "Waiting for the phone"
+NOT_BT_OFF           = "Bluetooth off"
+NOT_STOPPED          = "Reception stopped"
+NOT_NONE             = "No notifications"
+NOT_NONE_LINKED      = "New ones will show here, and for a few seconds at the top of the screen."
+NOT_NONE_WAITING     = "On the phone: NanoPen Notifs app, choose this iPod. After a restart of the iPod: docs/NOTIFS.md, keep the pairing."
+NOT_NONE_BT_OFF      = "Turn Bluetooth on: Settings, Bluetooth."
+NOT_NONE_STOPPED     = "btnotif is not running: see /tmp/btnotif.log, or NANOPEN_NOTIFS in .env."
+NOT_NEXT             = "Volume + / -: next one"
+NOT_TO_LIST          = "Home or tap: the list"
+
+# ---- Remote (perso/apps/remote.c) ----
+REM_TITLE            = "Remote"
+REM_WAITING          = "Waiting for the PC"
+REM_LINKED           = "PC connected"
+REM_ON_PC            = "On the PC, in the project folder:"
+REM_FROM_PC          = "The buttons come from the PC."
+REM_NO_BUTTON        = "No button received."
+# %s: the button
+REM_SENT             = "%s: sent"
+REM_NOT_SENT         = "%s: no PC, nothing sent"
+
+# ---- the app to copy (perso/template/hello.c) ----
+HELLO_TITLE          = "Hello"
+HELLO_BIG            = "Hello!"
+HELLO_TOUCH          = "Touch me"
+HELLO_TAP            = "%d tap"
+HELLO_TAPS           = "%d taps"
+HELLO_LAST           = "Last key: %s"
+HELLO_NONE           = "none"
+
+# ---- the terminal (initramfs/term.c), plain ASCII ----
+# the Shift key: 4 letters at most; in capitals while Caps Lock is on
+TERM_KEY_SHIFT       = "shft"
+TERM_KEY_CAPS        = "CAPS"
+# while scrolled back, at the top right: 30 letters at most, the number (up
+# to 500) included
+TERM_BACK_LINES      = " %d lines back, Vol-: on "
+# %s: the program, %d: the signal or the exit code
+TERM_STOPPED         = "%s stopped (signal %d). Going back."
+TERM_ENDED           = "%s ended (exit %d)."
+
+# ---- the terminal tiles' scripts (perso/scripts), plain ASCII ----
+SH_TILE_END          = "Play or Home: back"
+SH_NO_BT_PROGS       = "This linux.bin has no Bluetooth programs."
+SH_TEST_START        = "Bluetooth test: starting (1 min at most)..."
+SH_TEST_OK           = "=> WORKING. Looking for devices (8 s)..."
+# %s: the error code
+SH_TEST_FAIL         = "=> ERROR: it did not start (code %s)."
+SH_BT_STARTING       = "Starting Bluetooth (1 min at most)..."
+SH_BT_FAIL           = "=> ERROR: no Bluetooth (see Tools, Test BT)."
+SH_ON_PC             = "On the PC, in the project folder:"
+SH_LINK_1            = "A line typed here goes to the PC;"
+SH_LINK_2            = "what the PC sends shows here."
+SH_PHONE_VIS_OPEN    = "while this tile is open"
+# %s: seconds
+SH_PHONE_VIS_S       = "%s s"
+SH_PHONE_ON          = "On the phone:"
+# %s: the iPod's Bluetooth name
+SH_PHONE_1           = " 1. Bluetooth: pair \"%s\""
+# %s: how long it is visible, %s: the PIN
+SH_PHONE_1B          = "    (visible %s; code if it asks for one: %s)."
+SH_PHONE_2           = " 2. A Bluetooth terminal app (serial port,"
+# %s: the iPod's Bluetooth name
+SH_PHONE_2B          = "    SPP): connect to \"%s\"."
+SH_PHONE_3           = "A line typed here goes to the phone;"
+SH_PHONE_4           = "what it sends shows here."

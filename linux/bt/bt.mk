@@ -18,11 +18,11 @@ $(OUT)/btaddr: bt/btaddr.c $(SYSROOT)/lib/libc.a
 
 # btserial: the Bluetooth serial port for a phone (RFCOMM); called as
 # btscan, the scan; called as btmedia, the music remote (AVRCP, the
-# Musique tile); called as btnotif, the phone's notifications (banner and
+# Music tile); called as btnotif, the phone's notifications (banner and
 # list; ui.h for the banner): one program, so one static copy of libdbus.
 # Built with libdbus like the rest of the userland (int-sized enums).
 BTSERIAL_SRC := bt/btserial.c bt/btscan.c bt/btmedia.c bt/btnotif.c
-$(OUT)/btserial: $(BTSERIAL_SRC) bt/btdbus.h initramfs/ui.h initramfs/notif.h $(OUT)/font8x8.h $(OUT)/bt-built
+$(OUT)/btserial: $(BTSERIAL_SRC) bt/btdbus.h initramfs/ui.h initramfs/notif.h perso/l2cap.h $(OUT)/lang.h $(OUT)/font8x8.h $(OUT)/bt-built
 	$(OUT)/bttools/arm-linux-musleabi-gcc -O2 -Wall -Wextra -I$(BT_ROOT)/usr/include/dbus-1.0 \
 	  -I$(BT_ROOT)/usr/lib/dbus-1.0/include -Iinitramfs -I$(OUT) -o $@ $(BTSERIAL_SRC) -ldbus-1
 	$(CROSS)strip $@

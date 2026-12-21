@@ -2,7 +2,7 @@
 /*
  * btmedia: the iPod as a remote for the music playing on a phone, over
  * Bluetooth (AVRCP, the remote control profile). The sound stays on the
- * phone: no A2DP, no bluealsa. The "Musique" tile (perso/apps/musique.c)
+ * phone: no A2DP, no bluealsa. The "Music" tile (perso/apps/music.c)
  * runs it and draws what it says; it works on its own in a shell too.
  * "bt on" first.
  *

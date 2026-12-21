@@ -7,8 +7,9 @@
  * with Home below the screen; the view is the panel, 240 x 432. The top
  * part is the terminal (30 x 29 characters, 8 x 8 font from the kernel,
  * GPL-2.0), the bottom four rows are the keyboard, with three layers
- * (letters, 123, #+=). "maj" (Shift) and Ctrl apply to the next key (maj
- * twice: caps lock); the house key goes back to the home screen.
+ * (letters, 123, #+=). Shift ("shft", L_TERM_KEY_SHIFT) and Ctrl apply to
+ * the next key (Shift twice: caps lock); the house key goes back to the
+ * home screen. Its text is in lang/NANOPEN_LANG.txt (L_TERM_...).
  *
  * Buttons: Volume +/- = scroll the text back and forward (500 lines kept;
  * the "up"/"dn" keys on the 123 and #+= layers are shell history),
@@ -46,6 +47,7 @@
 #include <unistd.h>
 #include "font8x8.h"
 #include "notif.h"
+#include "lang.h"	/* L_TERM_...: lang/NANOPEN_LANG.txt, ASCII only (tools/lang.py) */
 
 #define VW 240
 #define VH 432
@@ -238,8 +240,9 @@ static void draw_term(int blink)
                 glyph(c * 8, term_y0() + r * LINE_H, (unsigned char)line[c], 1, C_FG, 1);
     }
     if (back_lines) {
-        char m[40];
-        snprintf(m, sizeof m, " %d lines back, Vol-: on ", back_lines);
+        char m[64];
+        snprintf(m, sizeof m, L_TERM_BACK_LINES, back_lines);
+        m[VW / 8] = 0;  /* drawn from the right edge: one line at most */
         int w = 8 * (int)strlen(m);
         rect(VW - w, term_y0(), w, 8, C_CUR);
         text(VW - w, term_y0(), m, 1, C_BG);
@@ -261,7 +264,7 @@ struct key { const char *label; int kind; char ch; int w; };
 static const struct key L0[4][12] = {
     { C('q'), C('w'), C('e'), C('r'), C('t'), C('y'), C('u'), C('i'), C('o'), C('p') },
     { C('a'), C('s'), C('d'), C('f'), C('g'), C('h'), C('j'), C('k'), C('l'), C('-') },
-    { { "maj", K_SHIFT, 0, 3 }, C('z'), C('x'), C('c'), C('v'), C('b'), C('n'), C('m'), { "del", K_DEL, 0, 3 } },
+    { { L_TERM_KEY_SHIFT, K_SHIFT, 0, 3 }, C('z'), C('x'), C('c'), C('v'), C('b'), C('n'), C('m'), { "del", K_DEL, 0, 3 } },
     { { "123", K_L123, 0, 3 }, { "ctrl", K_CTRL, 0, 3 }, { "space", K_SPACE, 0, 4 }, C('.'), C('/'), { "enter", K_ENTER, 0, 4 }, { "\x7f", K_BACK, 0, 2 } },
 };
 static const struct key L1[4][12] = {
@@ -316,7 +319,7 @@ static void draw_kb(void)
                 if ((shift || caps) && ch >= 'a' && ch <= 'z') ch = (char)(ch - 32);
                 glyph(x + (w - 16) / 2, y + (ROW_H - 16) / 2, (unsigned char)ch, 2, 0xffffffffu, 1);
             } else {
-                const char *l = k->kind == K_SHIFT && caps ? "MAJ" : k->label;
+                const char *l = k->kind == K_SHIFT && caps ? L_TERM_KEY_CAPS : k->label;
                 text(x + (w - 8 * (int)strlen(l)) / 2, y + (ROW_H - 8) / 2, l, 1, 0xffffffffu);
             }
         }
@@ -545,9 +548,9 @@ int main(int argc, char **argv)
 
         if (waitpid(child, &st, 0) != child) st = 0;
         if (WIFSIGNALED(st))
-            snprintf(msg, sizeof msg, "%s stopped (signal %d). Going back.", argc > 1 ? argv[1] : "sh", WTERMSIG(st));
+            snprintf(msg, sizeof msg, L_TERM_STOPPED, argc > 1 ? argv[1] : "sh", WTERMSIG(st));
         else
-            snprintf(msg, sizeof msg, "%s ended (exit %d).", argc > 1 ? argv[1] : "sh", WIFEXITED(st) ? WEXITSTATUS(st) : -1);
+            snprintf(msg, sizeof msg, L_TERM_ENDED, argc > 1 ? argv[1] : "sh", WIFEXITED(st) ? WEXITSTATUS(st) : -1);
         fprintf(stderr, "term: %s\n", msg);
         if (WIFSIGNALED(st) || (WIFEXITED(st) && WEXITSTATUS(st))) {
             const char *m = "\r\n\r\n";

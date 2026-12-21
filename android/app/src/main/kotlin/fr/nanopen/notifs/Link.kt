@@ -17,7 +17,7 @@ import java.util.concurrent.LinkedBlockingDeque
  * the service btnotif announces, found by its UUID. One thread keeps it
  * open, sends the lines waiting in the queue, and dials again when it
  * breaks: after 5 s, then 10, 20... up to 2 minutes, or at once when a
- * notification comes. A line sent but not answered "ok" goes again on the
+ * notification comes, or when the iPod calls (called()). A line sent but not answered "ok" goes again on the
  * next connection. At most 20 lines wait (the iPod keeps 20).
  */
 @SuppressLint("StaticFieldLeak") // ctx: the application's context, not an activity's
@@ -26,6 +26,7 @@ object Link {
     private const val QUEUE_MAX = 20
     private const val RETRY_MIN = 5_000L
     private const val RETRY_MAX = 120_000L
+    private const val CALL_QUIET = 10_000L
     private val END = String(charArrayOf('\u0000')) // tells the writer the link is over
 
     private val queue = LinkedBlockingDeque<String>()
@@ -35,11 +36,14 @@ object Link {
     private var thread: Thread? = null
     private lateinit var ctx: Context
 
-    @Volatile var status = "Arrêté"
+    /** the link's state, in the phone's language; null: not started */
+    @Volatile var status: String? = null
         private set
     @Volatile var received = 0 // lines the iPod answered "ok" to, since the app started
         private set
     @Volatile private var socket: BluetoothSocket? = null
+    @Volatile private var dialing = false // from the dial to the link's end
+    @Volatile private var dialEnd = 0L // when the last one ended
 
     @Synchronized
     fun start(context: Context) {
@@ -63,6 +67,17 @@ object Link {
     fun wake() = synchronized(lock) {
         woken = true
         lock.notifyAll()
+    }
+
+    /**
+     * Android saw a link to the iPod come up: the iPod calling (it does as
+     * its Bluetooth comes on), so dial now. Our own dialling brings one up
+     * too: not while it lasts nor just after (CALL_QUIET), or each failed
+     * try would start the next one at once.
+     */
+    fun called() {
+        if (dialing || System.currentTimeMillis() - dialEnd < CALL_QUIET) return
+        wake()
     }
 
     /** another iPod chosen: drop the link, the next one goes to it */
@@ -93,18 +108,24 @@ object Link {
             val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
             val addr = Prefs(ctx).device
             val why = when {
-                adapter == null -> "pas de Bluetooth sur ce téléphone"
-                !permitted(ctx) -> "permission Bluetooth à accorder (ouvre l'appli)"
-                !adapter.isEnabled -> "Bluetooth du téléphone éteint"
-                addr == null -> "aucun iPod choisi (ouvre l'appli)"
+                adapter == null -> ctx.getString(R.string.why_no_bt)
+                !permitted(ctx) -> ctx.getString(R.string.why_perm)
+                !adapter.isEnabled -> ctx.getString(R.string.why_bt_off)
+                addr == null -> ctx.getString(R.string.why_no_ipod)
                 else -> {
                     val t0 = System.currentTimeMillis()
-                    val r = session(adapter.getRemoteDevice(addr))
+                    dialing = true
+                    val r = try {
+                        session(adapter.getRemoteDevice(addr))
+                    } finally {
+                        dialing = false
+                        dialEnd = System.currentTimeMillis()
+                    }
                     if (System.currentTimeMillis() - t0 > 60_000) wait = RETRY_MIN // it held a while
                     r
                 }
             }
-            status = "Pas relié : $why. Nouvel essai dans ${wait / 1000} s."
+            status = ctx.getString(R.string.not_linked, why, wait / 1000)
             pause(wait)
             wait = minOf(wait * 2, RETRY_MAX)
         }
@@ -118,19 +139,19 @@ object Link {
         } catch (_: SecurityException) {
             null
         } ?: dev.address
-        status = "Connexion à $name..."
+        status = ctx.getString(R.string.connecting, name)
         val s = try {
             dev.createRfcommSocketToServiceRecord(SERVICE).also { socket = it }
         } catch (e: IOException) {
-            return "Bluetooth indisponible"
+            return ctx.getString(R.string.why_bt_unavailable)
         }
         try {
             s.connect()
         } catch (e: IOException) {
             close(s)
-            return "iPod injoignable (éteint, sous iOS, Bluetooth éteint ou association perdue)"
+            return ctx.getString(R.string.why_unreachable)
         }
-        status = "Relié à $name"
+        status = ctx.getString(R.string.linked, name)
         synchronized(queue) {
             while (queue.remove(END)) Unit
             synchronized(inflight) { // what the last link did not confirm goes first
@@ -156,7 +177,7 @@ object Link {
             close(s)
         }
         reader.join(2000)
-        return "liaison coupée"
+        return ctx.getString(R.string.why_cut)
     }
 
     /** the iPod's answers: "nanopen notifs 1", then "ok" or "err" per line */

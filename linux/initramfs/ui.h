@@ -26,6 +26,7 @@
 
 #include "font8x8.h"
 #include "notif.h"
+#include "lang.h"		/* L_...: the on-screen text, lang/NANOPEN_LANG.txt (tools/lang.py) */
 
 #define VW 240
 #define VH 432

@@ -7,13 +7,16 @@
 # off" turns it off).
 # What matters comes last and is short, for a photo: term shows 11 lines of
 # 54 characters above its keyboard, and the tile adds two (Vol +/- scroll
-# back, a short press on Power hides the keyboard). No accents: term shows
+# back, a short press on Power hides the keyboard). The text is in
+# lang/NANOPEN_LANG.txt (SH_..., /etc/nanopen-lang), ASCII only: term shows
 # one character per byte.
+L_SH_NO_BT_PROGS="This linux.bin has no Bluetooth programs."
+[ -r /etc/nanopen-lang ] && . /etc/nanopen-lang
 if ! command -v bt >/dev/null; then
-	echo "Ce linux.bin n'a pas les programmes Bluetooth."
+	echo "$L_SH_NO_BT_PROGS"
 	exit 1
 fi
-echo "Test Bluetooth : mise en route (1 min au plus)..."
+echo "$L_SH_TEST_START"
 # not $(bt on): the programs it leaves running would keep the pipe open
 bt on
 r=$?
@@ -21,9 +24,9 @@ r=$?
 dmesg | grep -i -E 'bluetooth|hci0|nano7-bt' | sed 's/^\[[^]]*\] //' |
 	tail -n $n | cut -c1-54
 if [ $r = 0 ]; then
-	echo "=> EN MARCHE. Recherche d'appareils (8 s)..."
+	echo "$L_SH_TEST_OK"
 	bt scan 8 | tail -n 3 | cut -c1-54
 else
-	echo "=> ERREUR : pas de mise en route (code $r)."
+	printf "$L_SH_TEST_FAIL\n" "$r"
 fi
 exit $r

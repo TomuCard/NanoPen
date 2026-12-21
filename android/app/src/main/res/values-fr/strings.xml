@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="intro">Les notifications de ce téléphone s\'affichent sur l\'iPod nano (NanoPen, Linux), par Bluetooth.</string>
+    <string name="step_access">1. Accès aux notifications</string>
+    <string name="open_setting">Ouvrir le réglage</string>
+    <string name="access_ok">✔ Accordé.</string>
+    <string name="access_no">✘ Pas encore : ouvre le réglage, active « NanoPen Notifs ».</string>
+    <string name="step_perm">2. Permission Bluetooth</string>
+    <string name="allow">Autoriser</string>
+    <string name="perm_ok">✔ Accordée.</string>
+    <string name="perm_no">✘ Pas encore : « Appareils à proximité », pour parler à l\'iPod.</string>
+    <string name="step_ipod">3. L\'iPod</string>
+    <string name="ipod_help">Les appareils associés à ce téléphone. Associe d\'abord l\'iPod (Bluetooth du téléphone, pendant que la tuile Musique de l\'iPod est ouverte), puis choisis-le ici.</string>
+    <string name="need_perm">(accorde d\'abord la permission Bluetooth)</string>
+    <string name="no_device">(aucun appareil associé)</string>
+    <string name="refresh">Actualiser la liste</string>
+    <string name="state">État</string>
+    <string name="send_test">Envoyer une notification d\'essai</string>
+    <string name="test_title">Essai</string>
+    <string name="test_text">Si tu lis ceci sur l\'iPod, tout marche. 🎉</string>
+    <string name="apps">Applis</string>
+    <string name="skip_silent">Ignorer les notifications silencieuses</string>
+    <string name="apps_help">Décoche une appli pour que ses notifications restent sur le téléphone.</string>
+    <plurals name="received">
+        <item quantity="one">%d notification reçue par l\'iPod.</item>
+        <item quantity="many">%d notifications reçues par l\'iPod.</item>
+        <item quantity="other">%d notifications reçues par l\'iPod.</item>
+    </plurals>
+
+    <string name="stopped">Arrêté</string>
+    <string name="connecting">Connexion à %1$s…</string>
+    <string name="linked">Relié à %1$s</string>
+    <string name="not_linked">Pas relié : %1$s. Nouvel essai dans %2$d s.</string>
+    <string name="why_no_bt">pas de Bluetooth sur ce téléphone</string>
+    <string name="why_perm">permission Bluetooth à accorder (ouvre l\'appli)</string>
+    <string name="why_bt_off">Bluetooth du téléphone éteint</string>
+    <string name="why_no_ipod">aucun iPod choisi (ouvre l\'appli)</string>
+    <string name="why_bt_unavailable">Bluetooth indisponible</string>
+    <string name="why_unreachable">iPod injoignable (éteint, sous iOS, Bluetooth éteint ou association perdue)</string>
+    <string name="why_cut">liaison coupée</string>
+</resources>

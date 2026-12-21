@@ -1,4 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The app's text, in English. values-fr/ has it in French: Android picks
+     the phone's language. Another language: a values-xx/strings.xml with the
+     same names. -->
 <resources>
-    <string name="app_name">NanoPen Notifs</string>
+    <string name="app_name" translatable="false">NanoPen Notifs</string>
+
+    <string name="intro">This phone\'s notifications show on the iPod nano (NanoPen, Linux), over Bluetooth.</string>
+    <string name="step_access">1. Notification access</string>
+    <string name="open_setting">Open the setting</string>
+    <string name="access_ok">✔ Granted.</string>
+    <string name="access_no">✘ Not yet: open the setting, turn on “NanoPen Notifs”.</string>
+    <string name="step_perm">2. Bluetooth permission</string>
+    <string name="allow">Allow</string>
+    <string name="perm_ok">✔ Granted.</string>
+    <string name="perm_no">✘ Not yet: “Nearby devices”, to talk to the iPod.</string>
+    <string name="step_ipod">3. The iPod</string>
+    <string name="ipod_help">The devices paired with this phone. Pair the iPod first (the phone\'s Bluetooth settings, while the iPod\'s Music tile is open), then choose it here.</string>
+    <string name="need_perm">(grant the Bluetooth permission first)</string>
+    <string name="no_device">(no paired device)</string>
+    <string name="refresh">Refresh the list</string>
+    <string name="state">Status</string>
+    <string name="send_test">Send a test notification</string>
+    <string name="test_title">Test</string>
+    <string name="test_text">If you can read this on the iPod, it all works. 🎉</string>
+    <string name="apps">Apps</string>
+    <string name="skip_silent">Ignore silent notifications</string>
+    <string name="apps_help">Untick an app to keep its notifications on the phone.</string>
+    <plurals name="received">
+        <item quantity="one">%d notification received by the iPod.</item>
+        <item quantity="other">%d notifications received by the iPod.</item>
+    </plurals>
+
+    <!-- the link's state -->
+    <string name="stopped">Stopped</string>
+    <string name="connecting">Connecting to %1$s…</string>
+    <string name="linked">Linked to %1$s</string>
+    <string name="not_linked">Not linked: %1$s. Trying again in %2$d s.</string>
+    <string name="why_no_bt">no Bluetooth on this phone</string>
+    <string name="why_perm">the Bluetooth permission is missing (open the app)</string>
+    <string name="why_bt_off">the phone\'s Bluetooth is off</string>
+    <string name="why_no_ipod">no iPod chosen (open the app)</string>
+    <string name="why_bt_unavailable">Bluetooth unavailable</string>
+    <string name="why_unreachable">the iPod does not answer (off, in iOS, its Bluetooth off, or the pairing lost)</string>
+    <string name="why_cut">the link was cut</string>
 </resources>

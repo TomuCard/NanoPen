@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * bonjour: the app to copy to start a new one for the personal home screen
- * (perso/home.c): cp it to perso/apps/NAME.c. Here it is built by
- * `make perso`, so that it is known to compile, and left out of the bundle.
+ * hello: the app to copy to start a new one for the home screen
+ * (perso/home.c): cp it to perso/apps/NAME.c. Here it is built by `make`,
+ * so that it is known to compile, and left out of linux.bin.
  * It draws with initramfs/ui.h (the view is 240 x 432, held upright, Home
  * below the screen), counts the taps on a button and names the last key
- * pressed.
- * Home goes back to the home screen. Holding Power for 1 second does too,
+ * pressed. Its text is in the files of lang/ (L_HELLO_...): a new app adds
+ * its own keys there, in lang/en.txt at least (a language without them
+ * shows the English text).
+ * Home goes back to the home screen. Holding Home for 1 second does too,
  * in every app: the home screen closes the app itself.
  */
 #include <poll.h>
@@ -26,7 +28,7 @@
 #define BH 56
 
 static int taps;
-static const char *key = "aucune";
+static const char *key = L_HELLO_NONE;
 
 static int in_button(int x, int y)
 {
@@ -39,15 +41,15 @@ static void draw(int pressed)
 
 	ui_rect(0, 0, VW, VH, C_BG);
 	ui_rect(0, 0, VW, 24, C_BAR);
-	ui_text(8, 8, "Bonjour", 1, C_TEXT, 0);
-	ui_text(VW - 8 - ui_text_w("Home : retour", 1), 8, "Home : retour", 1, C_DIM, 0);
+	ui_text(8, 8, L_HELLO_TITLE, 1, C_TEXT, 0);
+	ui_text(VW - 8 - ui_text_w(L_BACK_HINT, 1), 8, L_BACK_HINT, 1, C_DIM, 0);
 
-	ui_text_c(VW / 2, 70, "Bonjour !", 3, C_TEXT);
+	ui_text_c(VW / 2, 70, L_HELLO_BIG, 3, C_TEXT);
 	ui_round(BX, BY, BW, BH, 12, pressed ? 0xff5b3aa0u : C_BTN);
-	ui_text_c(VW / 2, BY + 20, "Touchez-moi", 2, 0xffffffffu);
-	snprintf(line, sizeof(line), "%d appui%s", taps, taps > 1 ? "s" : "");
+	ui_text_c(VW / 2, BY + 20, L_HELLO_TOUCH, 2, 0xffffffffu);
+	snprintf(line, sizeof(line), taps == 1 ? L_HELLO_TAP : L_HELLO_TAPS, taps);
 	ui_text_c(VW / 2, 240, line, 2, C_TEXT);
-	snprintf(line, sizeof(line), "Dernière touche : %s", key);
+	snprintf(line, sizeof(line), L_HELLO_LAST, key);
 	ui_text_c(VW / 2, 276, line, 1, C_DIM);
 	ui_flush();
 }
@@ -58,14 +60,14 @@ int main(void)
 	int ts, bt, tty, pressed = 0;
 
 	if (ui_open() < 0 || (ts = ui_input("touch")) < 0) {
-		fprintf(stderr, "bonjour: no screen or touch\n");
+		fprintf(stderr, "hello: no screen or touch\n");
 		return 1;
 	}
 	bt = ui_input("buttons");
 	tty = open("/dev/tty1", O_RDWR | O_CLOEXEC);
 	if (tty >= 0)
 		ioctl(tty, KDSETMODE, KD_GRAPHICS);
-	printf("bonjour: ready\n");
+	printf("hello: ready\n");
 	fflush(stdout);
 	draw(0);
 	for (;;) {
@@ -77,7 +79,7 @@ int main(void)
 			if (e.type != EV_KEY || e.value != 1)
 				continue;
 			if (e.code == KEY_HOME) {
-				printf("bonjour: back\n");
+				printf("hello: back\n");
 				return 0;
 			}
 			key = e.code == KEY_PLAYPAUSE ? "Play" : e.code == KEY_VOLUMEUP ? "Volume +" :
@@ -91,7 +93,7 @@ int main(void)
 			else if (!t.down && t.was) {
 				if (pressed && in_button(t.x, t.y)) {
 					taps++;
-					printf("bonjour: %d\n", taps);
+					printf("hello: %d\n", taps);
 					fflush(stdout);
 				}
 				pressed = 0;

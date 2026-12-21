@@ -4,7 +4,7 @@
  * Android app of this repository (android/) sends each one as a line of
  * JSON on an RFCOMM link (a serial port, as SPP, with its own UUID):
  *
- *   {"app":"WhatsApp","title":"Alice","text":"On part à 8 h ?","time":"14:32"}
+ *   {"app":"WhatsApp","title":"Alice","text":"Coffee at 8? I'm near the café","time":"14:32"}
  *
  * Each one is kept in NOTIF_FILE, the last NOTIF_MAX (initramfs/notif.h:
  * in /tmp, so in RAM only, gone at restart), and shown for 5 seconds as a
@@ -24,6 +24,12 @@
  * connectable (it answers a device that calls its address; "bt on" leaves
  * it deaf), not visible to a search. A new connection from
  * the phone replaces the one before (a link that died unnoticed).
+ *
+ * At start it calls the phone first (call_phone()): NANOPEN_PHONE of .env,
+ * else each paired phone ("bt on" brings the pairings back from the iPod's
+ * disk, perso/pc/bt-keys.py). The app sees the iPod's call and connects at
+ * once, rather than at its next try. No answer: the iPod waits for the
+ * phone, as without the call.
  * Answers to the phone, one line each: "nanopen notifs 1" once connected,
  * "ok" for each notification kept, "err" for a line that is not one. An
  * empty line is not answered: the phone may send one to check the link.
@@ -34,13 +40,15 @@
  *
  * Security: the link needs a paired phone (RequireAuthentication, so it is
  * encrypted). Connectable, the iPod can be called by any device that knows
- * its address, as with the Télécom. and Lien PC tiles. What the phone sends is only shown, never run; the log
- * names the app, not what the notification says.
+ * its address, as with the Remote and PC link tiles. What the phone sends
+ * is only shown, never run; the log names the app, not what the
+ * notification says.
  *
  * Memory: no new library (a name of the btserial program, which holds
  * libdbus); 4 KB for a line, 150 KB for the banner's pixels.
  */
 #include "btdbus.h"
+#include <dirent.h>
 #include <errno.h>
 #include <poll.h>
 #include <signal.h>
@@ -51,12 +59,18 @@
 #include <unistd.h>
 
 #include "ui.h"		/* the drawing helpers, into the banner's buffer; notif.h */
+#include "../perso/l2cap.h"	/* l2_connect(): the call to the phone */
 
 #define NOTIF_UUID	"50f43fba-829d-48c2-b8e3-89b2e362d6cf"
 #define NOTIF_PATH	"/nanopen/notifs"
 #define NOTIF_CHANNEL	3
 #define LINE_BYTES	4096	/* a longer line is dropped */
 #define BANNER_MS	5000
+#ifndef KEYS_DIR
+#define KEYS_DIR	"/var/lib/bluetooth"	/* bluetoothd's pairings */
+#endif
+#define CALL_MAX	4	/* phones called at start, at most */
+#define CALL_HOLD_S	3	/* the call's link stays up that long, for the phone */
 
 #define C_EDGE  0xff444c56u
 #define C_CARD  0xff22272eu
@@ -601,6 +615,94 @@ static int register_profile(void)
 	return call("RegisterProfile", m);
 }
 
+/*
+ * The paired phones: in KEYS_DIR/ADAPTER/DEVICE/info, a link key and a
+ * class of device whose major class is 2, phone (a PC or headphones paired
+ * too are not called). out: up to max addresses.
+ */
+static int paired_phones(char out[][18], int max)
+{
+	DIR *a = opendir(KEYS_DIR), *d;
+	struct dirent *ea, *ed;
+	int n = 0;
+
+	while (a && n < max && (ea = readdir(a))) {
+		char dir[320];
+
+		if (strlen(ea->d_name) != 17 || ea->d_name[2] != ':')
+			continue;
+		snprintf(dir, sizeof(dir), KEYS_DIR "/%s", ea->d_name);
+		if (!(d = opendir(dir)))
+			continue;
+		while (n < max && (ed = readdir(d))) {
+			char info[600], l[1024];
+			unsigned long cls = 0;
+			int key = 0;
+			FILE *f;
+
+			if (strlen(ed->d_name) != 17 || ed->d_name[2] != ':')
+				continue;
+			snprintf(info, sizeof(info), "%s/%s/info", dir, ed->d_name);
+			if (!(f = fopen(info, "r")))
+				continue;
+			while (fgets(l, sizeof(l), f)) {
+				if (!strncmp(l, "[LinkKey]", 9))
+					key = 1;
+				else if (!strncmp(l, "Class=", 6))
+					cls = strtoul(l + 6, NULL, 0);
+			}
+			fclose(f);
+			if (key && ((cls >> 8) & 0x1f) == 2)
+				snprintf(out[n++], 18, "%.17s", ed->d_name);
+		}
+		closedir(d);
+	}
+	if (a)
+		closedir(a);
+	return n;
+}
+
+/*
+ * Calls the phone, once, as Bluetooth comes on: a short link to its SDP
+ * service (which needs no key, and shows nothing on the phone). The app
+ * hears of it (Android tells it of a link to the chosen iPod) and connects
+ * at once, where it would wait for its next try, up to 2 minutes. In a
+ * child process: a phone out of reach takes 5 seconds not to answer, and
+ * meanwhile the phone may already be calling.
+ */
+static void call_phone(void)
+{
+	char ph[CALL_MAX][18];
+	const char *w = getenv("NANOPEN_PHONE");
+	int n, i;
+
+	if (w && *w) {
+		snprintf(ph[0], sizeof(ph[0]), "%s", w);
+		n = 1;
+	} else {
+		n = paired_phones(ph, CALL_MAX);
+	}
+	if (!n) {
+		fprintf(stderr, "btnotif: no paired phone to call (docs/NOTIFS.md, keep the pairing)\n");
+		return;
+	}
+	if (fork() != 0)
+		return;
+	for (i = 0; i < n; i++) {
+		int s = l2_connect(ph[i], 1);
+
+		if (s < 0) {
+			fprintf(stderr, "btnotif: called %s: no answer (%s); waiting for it\n",
+				ph[i], strerror(errno));
+			continue;
+		}
+		fprintf(stderr, "btnotif: called %s: it answered, its app connects now\n", ph[i]);
+		sleep(CALL_HOLD_S);
+		close(s);
+	}
+	_exit(0);
+}
+
 int btnotif_main(int argc, char **argv)
 {
 	static const DBusObjectPathVTable vt = { .message_function = profile };
@@ -628,6 +730,8 @@ int btnotif_main(int argc, char **argv)
 		dbus_connection_get_unix_fd(bus, &dfd);
 		set_state(NULL);
 		fprintf(stderr, "btnotif: waiting for the phone (RFCOMM channel %d)\n", NOTIF_CHANNEL);
+		signal(SIGCHLD, SIG_IGN);	/* call_phone()'s child: nobody waits for it */
+		call_phone();
 	}
 	while (!stop) {
 		struct pollfd p[3];

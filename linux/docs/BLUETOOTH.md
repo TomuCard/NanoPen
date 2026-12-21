@@ -1,5 +1,10 @@
 # Le Bluetooth
 
+> Les noms de tuiles cités ici sont ceux de l'iPod compilé en français
+> (`NANOPEN_LANG=fr` dans `linux/.env`). En anglais, la langue par défaut :
+> Réglages = Settings, Musique = Music, Télécom. = Remote,
+> Outils = Tools, Lien PC = PC link.
+
 Comment le Bluetooth de l'iPod marche sous Linux, ce qu'une app peut en faire,
 ce qui a été mesuré sur un vrai iPod (8 décembre 2026) et ce qui ne marche
 pas. Pour écrire l'app elle-même : [APPS.md](APPS.md). L'exemple complet est
@@ -90,7 +95,7 @@ l'interrupteur de Réglages ou le retour au système de l'iPod.
 charge lui-même dans la puce. Sans lui la puce répond aux commandes mais une
 recherche ne trouve rien et rien ne voit l'iPod. `perso/get-bt-patch.py` le
 lit dans la mémoire de ton iPod et `perso/copy-to-ipod.sh` le copie à côté de
-`linux.bin` : [INSTALLATION.md](INSTALLATION.md#4-le-correctif-de-la-puce-bluetooth).
+`linux.bin` : [README](../../README.fr.md#le-correctif-de-la-puce-bluetooth-une-seule-fois).
 
 ## 4. La commande bt
 
@@ -112,7 +117,7 @@ Deux outils de ce dépôt, pour le shell :
   (la tuile Lien PC, ci-dessous ; en face, `python3 perso/pc/btlink.py ADRESSE`
   sur le PC).
 
-<img src="img/lien-pc.png" width="400" alt="La tuile Lien PC en attente du PC">
+<img src="img/pc-link.png" width="240" alt="La tuile Lien PC en attente du PC">
 
 ## 5. Parler à un PC : un canal L2CAP
 
@@ -179,7 +184,7 @@ int main(void)
 
 Dans une **app avec écran**, le socket d'attente et le canal ouvert vont dans
 le même `poll()` que le tactile et les boutons : voir la boucle de
-`perso/apps/telecommande.c`, qui tient en une page.
+`perso/apps/remote.c`, qui tient en une page.
 
 ### Côté PC : Python
 
@@ -196,7 +201,7 @@ print(c.recv(672).decode())
 c.close()
 ```
 
-`perso/pc/btlink.py` et `perso/pc/telecommande.py` sont les versions complètes
+`perso/pc/btlink.py` et `perso/pc/remote.py` sont les versions complètes
 (reconnexion, erreurs, lecture du clavier sans blocage).
 
 **L'adresse de l'iPod** : avec le correctif, c'est `20:78:A0:0A:AA:AA`. Les
@@ -215,7 +220,7 @@ qu'il connaît. Déclarer l'iPod de confiance sur le PC (`bluetoothctl trust`)
 devrait lever ce refus ; **pas essayé**.
 
 Conséquence pour une app : le PC fait la boucle « appeler, réessayer dans 3
-secondes ». `telecommande.py` montre comment distinguer les deux échecs :
+secondes ». `remote.py` montre comment distinguer les deux échecs :
 
 | Erreur côté PC | Sens |
 |---|---|

@@ -125,8 +125,8 @@ int set_u32(const char *prop, dbus_uint32_t v)
 	return call(prop, m);
 }
 
-/* {sv} entries for RegisterProfile */
-static void dict_str(DBusMessageIter *d, const char *k, const char *v)
+/* {sv} entries for RegisterProfile (also btmedia.c's, btdbus.h) */
+void dict_str(DBusMessageIter *d, const char *k, const char *v)
 {
 	DBusMessageIter e, var;
 
@@ -150,7 +150,7 @@ static void dict_u16(DBusMessageIter *d, const char *k, dbus_uint16_t v)
 	dbus_message_iter_close_container(d, &e);
 }
 
-static void dict_bool(DBusMessageIter *d, const char *k, dbus_bool_t v)
+void dict_bool(DBusMessageIter *d, const char *k, dbus_bool_t v)
 {
 	DBusMessageIter e, var;
 

@@ -25,7 +25,9 @@
  *     with the AVRCP target UUID: a phone opens it on its own only next
  *     to its audio link, which the iPod does not offer), again every 15 s
  *     while it is down,
- *   - follows bluetoothd's signals for the player and prints them.
+ *   - follows bluetoothd's signals for the player and prints them,
+ *   - is also a keyboard with media keys only (HID, see "HID" below): the
+ *     keys go that way, as Android ignores the AVRCP ones but play.
  *
  * Output, one line each, for the tile (stdout, line-buffered):
  *   state nophone|connecting|pairing|linked|failed
@@ -38,6 +40,7 @@
  *   track                a new track: title, artist, album, duration follow
  *   title TEXT / artist TEXT / album TEXT / duration MS
  *   position MS          as of now (the phone sends it on changes only)
+ *   hid on|off|none      the media keys: open, closed, impossible
  * Input, one command a line (stdin):
  *   play  pause  toggle  next  prev  volup  voldown  quit
  * Diagnostics go to stderr.
@@ -47,11 +50,13 @@
  */
 #include "btdbus.h"
 #include <errno.h>
+#include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -70,6 +75,8 @@ static char player[128];	/* its MediaPlayer1, or "" while not linked */
 static char status[16] = "stopped";
 static int paired, busy, visible;
 static unsigned long next_try;
+static int hid_up, hid_tries;	/* HID (below): both channels open; tries this link */
+static unsigned long hid_next;
 static volatile sig_atomic_t stop;
 
 static void on_signal(int s)
@@ -278,6 +285,8 @@ static void player_found(const char *path, DBusMessageIter *props)
 	if (strcmp(player, path)) {
 		snprintf(player, sizeof(player), "%s", path);
 		fprintf(stderr, "btmedia: player %s\n", path);
+		hid_tries = 0;		/* a new link: the iPod may open HID again */
+		hid_next = now_ms() + 3000;	/* after pairing, the phone opens it */
 	}
 	set_state("linked");
 	if (props)
@@ -618,18 +627,311 @@ static void tick(void)
 	async(m, link_done, 1);
 }
 
+/* ---- HID: the media keys of a Bluetooth keyboard ----
+ *
+ * Android drops the AVRCP keys (pause, next, previous, volume) of a device
+ * that is not its active audio device: only play gets through (its AVRCP
+ * target, device.cc, HandlePassThrough). The iPod has no audio link, so it
+ * is also a keyboard with media keys only (HID, Consumer Control), and
+ * Android gives those keys to the app that plays, audio link or not.
+ * AVRCP still brings the title, the artist and the position.
+ *
+ * bluetoothd announces the HID service: the SDP record below, through
+ * RegisterProfile with no channel of its own (its HID plugin is not built,
+ * see build-userland.sh). btmedia waits on the two HID channels itself,
+ * control (PSM 0x11) and interrupt (0x13). The phone opens them when it
+ * pairs from its Bluetooth settings (it connects every service it finds);
+ * later the iPod opens them itself once AVRCP is up (HIDReconnectInitiate),
+ * which works once the phone knows the iPod as a keyboard. A key is input
+ * report 1 with its bit set, then with every bit clear. Media keys only do
+ * not make an "alphabetic" keyboard for Android: the phone keeps its
+ * on-screen keyboard.
+ */
+#define HID_UUID	"00001124-0000-1000-8000-00805f9b34fb"
+#define HID_PATH	"/nanopen/hid"
+#define PSM_HID_CTRL	0x11
+#define PSM_HID_INTR	0x13
+#define HID_TRIES	3	/* the iPod opens HID at most this many times a link */
+#define BTPROTO_L2CAP	0
+#define SOL_BLUETOOTH	274
+#define BT_SECURITY	4
+#define BT_SECURITY_MEDIUM 2
+
+struct sockaddr_l2 {
+	sa_family_t l2_family;
+	unsigned short l2_psm;		/* little-endian, as the CPU */
+	unsigned char l2_bdaddr[6];	/* last byte of the written address first */
+	unsigned short l2_cid;
+	unsigned char l2_bdaddr_type;
+};
+
+/* the bits of input report 1, in the order of the descriptor's usages */
+enum { K_PLAYPAUSE = 1, K_NEXT = 2, K_PREV = 4, K_VOLUP = 8, K_VOLDOWN = 16, K_MUTE = 32,
+       K_PLAY = 64, K_PAUSE = 128 };
+
+/* Usage Page Consumer, Usage Consumer Control, Collection Application,
+ * Report ID 1, 8 one-bit buttons: Play/Pause (cd), Next (b5), Previous
+ * (b6), Volume + (e9), Volume - (ea), Mute (e2), Play (b0), Pause (b1) */
+#define HID_DESC "050c0901a1018501150025017501950809cd09b509b609e909ea09e209b009b18102c0"
+
+static const char hid_record[] =
+	"<?xml version=\"1.0\" encoding=\"UTF-8\" ?><record>"
+	"<attribute id=\"0x0001\"><sequence><uuid value=\"0x1124\"/></sequence></attribute>"
+	"<attribute id=\"0x0004\"><sequence>"
+	"<sequence><uuid value=\"0x0100\"/><uint16 value=\"0x0011\"/></sequence>"
+	"<sequence><uuid value=\"0x0011\"/></sequence></sequence></attribute>"
+	"<attribute id=\"0x0005\"><sequence><uuid value=\"0x1002\"/></sequence></attribute>"
+	"<attribute id=\"0x0006\"><sequence><uint16 value=\"0x656e\"/><uint16 value=\"0x006a\"/>"
+	"<uint16 value=\"0x0100\"/></sequence></attribute>"
+	"<attribute id=\"0x0009\"><sequence><sequence><uuid value=\"0x1124\"/>"
+	"<uint16 value=\"0x0101\"/></sequence></sequence></attribute>"
+	"<attribute id=\"0x000d\"><sequence><sequence>"
+	"<sequence><uuid value=\"0x0100\"/><uint16 value=\"0x0013\"/></sequence>"
+	"<sequence><uuid value=\"0x0011\"/></sequence></sequence></sequence></attribute>"
+	"<attribute id=\"0x0100\"><text value=\"NanoPen\"/></attribute>"
+	"<attribute id=\"0x0101\"><text value=\"Touches multimedia\"/></attribute>"
+	"<attribute id=\"0x0102\"><text value=\"NanoPen\"/></attribute>"
+	"<attribute id=\"0x0201\"><uint16 value=\"0x0111\"/></attribute>"
+	"<attribute id=\"0x0202\"><uint8 value=\"0x00\"/></attribute>"
+	"<attribute id=\"0x0203\"><uint8 value=\"0x00\"/></attribute>"
+	"<attribute id=\"0x0204\"><boolean value=\"true\"/></attribute>"
+	"<attribute id=\"0x0205\"><boolean value=\"true\"/></attribute>"
+	"<attribute id=\"0x0206\"><sequence><sequence><uint8 value=\"0x22\"/>"
+	"<text encoding=\"hex\" value=\"" HID_DESC "\"/></sequence></sequence></attribute>"
+	"<attribute id=\"0x0207\"><sequence><sequence><uint16 value=\"0x0409\"/>"
+	"<uint16 value=\"0x0100\"/></sequence></sequence></attribute>"
+	"<attribute id=\"0x020c\"><uint16 value=\"0x0c80\"/></attribute>"
+	"<attribute id=\"0x020d\"><boolean value=\"false\"/></attribute>"
+	"<attribute id=\"0x020e\"><boolean value=\"false\"/></attribute>"
+	"</record>";
+
+static int hid_lctl = -1, hid_lint = -1;	/* waiting for the phone */
+static int hid_ctl = -1, hid_int = -1;		/* the two channels, or -1 */
+/* Profile1 on HID_PATH: bluetoothd hands it nothing (no channel of its own) */
+static DBusHandlerResult hid_profile(DBusConnection *c, DBusMessage *msg, void *data)
+{
+	(void)c;
+	(void)data;
+	if (dbus_message_get_type(msg) != DBUS_MESSAGE_TYPE_METHOD_CALL)
+		return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
+	reply(msg, NULL);
+	return DBUS_HANDLER_RESULT_HANDLED;
+}
+
+static int hid_register(void)
+{
+	const char *path = HID_PATH, *uuid = HID_UUID;
+	DBusMessage *m = dbus_message_new_method_call("org.bluez", "/org/bluez",
+						      "org.bluez.ProfileManager1", "RegisterProfile");
+	DBusMessageIter i, d;
+
+	dbus_message_iter_init_append(m, &i);
+	dbus_message_iter_append_basic(&i, DBUS_TYPE_OBJECT_PATH, &path);
+	dbus_message_iter_append_basic(&i, DBUS_TYPE_STRING, &uuid);
+	dbus_message_iter_open_container(&i, DBUS_TYPE_ARRAY, "{sv}", &d);
+	dict_str(&d, "Name", "NanoPen keys");
+	dict_str(&d, "Role", "server");
+	dict_str(&d, "ServiceRecord", hid_record);
+	dict_bool(&d, "RequireAuthentication", 0);
+	dict_bool(&d, "RequireAuthorization", 0);
+	dbus_message_iter_close_container(&i, &d);
+	return call("RegisterProfile (HID)", m);
+}
+
+static int hid_listen(unsigned psm)
+{
+	struct sockaddr_l2 a = { .l2_family = AF_BLUETOOTH, .l2_psm = (unsigned short)psm };
+	int s = socket(AF_BLUETOOTH, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, BTPROTO_L2CAP);
+
+	if (s >= 0 && (bind(s, (struct sockaddr *)&a, sizeof(a)) || listen(s, 1))) {
+		close(s);
+		s = -1;
+	}
+	if (s < 0)
+		fprintf(stderr, "btmedia: HID PSM 0x%02x: %s\n", psm, strerror(errno));
+	return s;
+}
+
+/* the iPod opens a HID channel to the phone; waits 5 s at most */
+static int hid_dial(unsigned psm)
+{
+	struct sockaddr_l2 a = { .l2_family = AF_BLUETOOTH };
+	struct { unsigned char level, key_size; } sec = { BT_SECURITY_MEDIUM, 0 };
+	struct pollfd p = { .events = POLLOUT };
+	unsigned b[6];
+	int s, e = 0;
+	socklen_t n = sizeof(e);
+
+	if (sscanf(addr_of(dev), "%x:%x:%x:%x:%x:%x", &b[5], &b[4], &b[3], &b[2], &b[1], &b[0]) != 6)
+		return -1;
+	s = socket(AF_BLUETOOTH, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, BTPROTO_L2CAP);
+	if (s < 0)
+		return -1;
+	setsockopt(s, SOL_BLUETOOTH, BT_SECURITY, &sec, sizeof(sec));
+	if (bind(s, (struct sockaddr *)&a, sizeof(a)) == 0) {
+		for (int i = 0; i < 6; i++)
+			a.l2_bdaddr[i] = (unsigned char)b[i];
+		a.l2_psm = (unsigned short)psm;
+		if (connect(s, (struct sockaddr *)&a, sizeof(a)) == 0)
+			return s;
+		if (errno == EINPROGRESS) {
+			p.fd = s;
+			if (poll(&p, 1, 5000) == 1 && !getsockopt(s, SOL_SOCKET, SO_ERROR, &e, &n) && !e)
+				return s;
+			errno = e ? e : ETIMEDOUT;
+		}
+	}
+	e = errno;
+	close(s);
+	errno = e;
+	return -1;
+}
+
+static void hid_close(const char *why)
+{
+	if (hid_ctl >= 0)
+		close(hid_ctl);
+	if (hid_int >= 0)
+		close(hid_int);
+	hid_ctl = hid_int = -1;
+	if (hid_up) {
+		fprintf(stderr, "btmedia: HID closed: %s\n", why);
+		out("hid", "off");
+	}
+	hid_up = 0;
+	hid_next = now_ms() + 2000;
+}
+
+static void hid_check_up(void)
+{
+	if (hid_up || hid_ctl < 0 || hid_int < 0)
+		return;
+	hid_up = 1;
+	fprintf(stderr, "btmedia: HID open\n");
+	out("hid", "on");
+}
+
+/* a channel the phone opens: the first one of each kind is kept */
+static void hid_accept(int l, int *fd)
+{
+	int c = accept4(l, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
+
+	if (c < 0)
+		return;
+	if (*fd >= 0) {
+		close(c);
+		return;
+	}
+	*fd = c;
+	hid_check_up();
+}
+
+/* what the phone asks on the control channel (HIDP: type in the high nibble) */
+static void hid_control(void)
+{
+	unsigned char b[64], r[3];
+	ssize_t n = recv(hid_ctl, b, sizeof(b), MSG_DONTWAIT);
+	size_t len = 1;
+
+	if (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR)) {
+		hid_close("the phone closed the control channel");
+		return;
+	}
+	if (n < 1)
+		return;
+	switch (b[0] >> 4) {
+	case 0x1:			/* HID_CONTROL: unplug is the end */
+		if ((b[0] & 0x0f) == 0x05)
+			hid_close("unplugged by the phone");
+		return;
+	case 0x4:			/* GET_REPORT: input report 1, no key down */
+		if ((b[0] & 0x03) == 1) {
+			r[0] = 0xa1, r[1] = 0x01, r[2] = 0;
+			len = 3;
+		} else {
+			r[0] = 0x02;	/* HANDSHAKE: invalid report ID */
+		}
+		break;
+	case 0x6:			/* GET_PROTOCOL: report mode */
+		r[0] = 0xa0, r[1] = 0x01;
+		len = 2;
+		break;
+	case 0x8:			/* GET_IDLE: 0 */
+		r[0] = 0xa0, r[1] = 0x00;
+		len = 2;
+		break;
+	case 0x5: case 0x7: case 0x9:	/* SET_REPORT, SET_PROTOCOL, SET_IDLE */
+		r[0] = 0x00;		/* HANDSHAKE: successful */
+		break;
+	default:
+		r[0] = 0x03;		/* HANDSHAKE: unsupported request */
+	}
+	send(hid_ctl, r, len, MSG_NOSIGNAL | MSG_DONTWAIT);
+}
+
+/* the interrupt channel: the phone sends nothing we use; a close ends HID */
+static void hid_interrupt(void)
+{
+	unsigned char b[64];
+	ssize_t n = recv(hid_int, b, sizeof(b), MSG_DONTWAIT);
+
+	if (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR))
+		hid_close("the phone closed the interrupt channel");
+}
+
+/* a key: down, then up; 0, or -1 when HID is not open */
+static int hid_key(unsigned char bits)
+{
+	unsigned char r[3] = { 0xa1, 0x01, bits };
+
+	if (!hid_up || send(hid_int, r, 3, MSG_NOSIGNAL) != 3)
+		return -1;
+	r[2] = 0;
+	send(hid_int, r, 3, MSG_NOSIGNAL);
+	return 0;
+}
+
+/* once AVRCP is up: the iPod opens HID if the phone did not */
+static void hid_tick(void)
+{
+	if (hid_up || !player[0] || !dev[0] || hid_tries >= HID_TRIES || now_ms() < hid_next ||
+	    hid_lctl < 0)
+		return;
+	hid_tries++;
+	if (hid_ctl < 0 && (hid_ctl = hid_dial(PSM_HID_CTRL)) < 0) {
+		fprintf(stderr, "btmedia: HID to the phone (%d/%d): %s\n", hid_tries, HID_TRIES,
+			strerror(errno));
+		hid_next = now_ms() + RETRY_MS;
+		return;
+	}
+	if (hid_int < 0 && (hid_int = hid_dial(PSM_HID_INTR)) < 0) {
+		fprintf(stderr, "btmedia: HID interrupt channel: %s\n", strerror(errno));
+		hid_close("no interrupt channel");
+		hid_next = now_ms() + RETRY_MS;
+		return;
+	}
+	hid_check_up();
+}
+
 /* ---- commands from the tile ---- */
 
 static void command(const char *c)
 {
 	const char *method = NULL;
-	unsigned char key = 0;
+	unsigned char key = 0, hk;
 	DBusMessage *m;
 
 	if (!strcmp(c, "quit")) {
 		stop = 1;
 		return;
 	}
+	/* HID first: Android takes these keys from the iPod, AVRCP ones not */
+	hk = !strcmp(c, "toggle") ? K_PLAYPAUSE : !strcmp(c, "play") ? K_PLAY :
+	     !strcmp(c, "pause") ? K_PAUSE : !strcmp(c, "next") ? K_NEXT :
+	     !strcmp(c, "prev") ? K_PREV : !strcmp(c, "volup") ? K_VOLUP :
+	     !strcmp(c, "voldown") ? K_VOLDOWN : 0;
+	if (hk && !hid_key(hk))
+		return;
 	if (!strcmp(c, "toggle"))
 		c = !strcmp(status, "playing") ? "pause" : "play";
 	if (!strcmp(c, "play"))
@@ -688,6 +990,7 @@ static void read_commands(int *open_)
 int btmedia_main(int argc, char **argv)
 {
 	static const DBusObjectPathVTable agent_vt = { .message_function = agent };
+	static const DBusObjectPathVTable hid_vt = { .message_function = hid_profile };
 	const char *w = getenv("NANOPEN_PHONE");
 	int input_open = 1, dfd = -1;
 	DBusError e;
@@ -720,20 +1023,35 @@ int btmedia_main(int argc, char **argv)
 	dbus_connection_register_object_path(bus, AGENT_PATH, &agent_vt, NULL);
 	if (register_agent())
 		out("info", "no pairing agent (another tile has it?)");
+	/* the media keys (HID): announced before a phone pairs, so it sees them */
+	dbus_connection_register_object_path(bus, HID_PATH, &hid_vt, NULL);
+	hid_lctl = hid_listen(PSM_HID_CTRL);
+	hid_lint = hid_listen(PSM_HID_INTR);
+	if (hid_lctl < 0 || hid_lint < 0 || hid_register()) {
+		fprintf(stderr, "btmedia: no HID: pause, next, previous may not work\n");
+		out("hid", "none");
+	} else {
+		out("hid", "off");
+	}
 	scan_objects();		/* phones paired since start-up, a player */
 	dbus_connection_get_unix_fd(bus, &dfd);
 
 	while (!stop) {
-		struct pollfd p[2] = {
+		struct pollfd p[6] = {
 			{ .fd = dfd, .events = POLLIN },
 			{ .fd = input_open ? 0 : -1, .events = POLLIN },
+			{ .fd = hid_lctl, .events = POLLIN },
+			{ .fd = hid_lint, .events = POLLIN },
+			{ .fd = hid_ctl, .events = POLLIN },
+			{ .fd = hid_int, .events = POLLIN },
 		};
 
 		while (dbus_connection_dispatch(bus) == DBUS_DISPATCH_DATA_REMAINS)
 			;
 		tick();
+		hid_tick();
 		dbus_connection_flush(bus);
-		if (poll(p, 2, 500) < 0) {
+		if (poll(p, 6, 500) < 0) {
 			if (errno == EINTR)
 				continue;
 			break;
@@ -742,6 +1060,14 @@ int btmedia_main(int argc, char **argv)
 			dbus_connection_read_write(bus, 0);
 		if (input_open && p[1].revents)
 			read_commands(&input_open);
+		if (p[2].revents)
+			hid_accept(hid_lctl, &hid_ctl);
+		if (p[3].revents)
+			hid_accept(hid_lint, &hid_int);
+		if (p[4].revents && hid_ctl >= 0)
+			hid_control();
+		if (p[5].revents && hid_int >= 0)
+			hid_interrupt();
 		if (!dbus_connection_get_is_connected(bus)) {
 			fprintf(stderr, "btmedia: D-Bus went away (Bluetooth off?)\n");
 			out("info", "Bluetooth went off");

@@ -21,6 +21,8 @@ int set_bool(const char *prop, dbus_bool_t v);	/* Adapter1 properties */
 int set_u32(const char *prop, dbus_uint32_t v);
 int register_agent(void);		/* AGENT_PATH, as the default agent */
 void reply(DBusMessage *msg, DBusMessage *r);
+void dict_str(DBusMessageIter *d, const char *k, const char *v);	/* {sv} entries */
+void dict_bool(DBusMessageIter *d, const char *k, dbus_bool_t v);
 DBusHandlerResult agent(DBusConnection *c, DBusMessage *msg, void *data);
 
 int btscan_main(int argc, char **argv);

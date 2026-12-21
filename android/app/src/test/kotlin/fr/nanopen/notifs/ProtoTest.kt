@@ -55,7 +55,8 @@ class ProtoTest {
         summary: Boolean = false,
         silent: Boolean = false,
         call: Boolean = false,
-    ) = Notif(pkg, key, title, text, ongoing, summary, silent, call)
+        media: Boolean = false,
+    ) = Notif(pkg, key, title, text, ongoing, summary, silent, call, media)
 
     @Test
     fun filter() {
@@ -70,6 +71,8 @@ class ProtoTest {
         assertFalse("silent", f.accept(n(key = "e", silent = true), emptySet(), true))
         assertTrue("silent, kept", f.accept(n(key = "e", silent = true), emptySet(), false))
         assertFalse("music", f.accept(n(key = "g", ongoing = true), emptySet(), true))
+        assertFalse("a player, not ongoing", f.accept(n(key = "m", media = true), emptySet(), false))
+        assertFalse("a player, next track", f.accept(n(key = "m", media = true, text = "z"), emptySet(), false))
         assertTrue("a call", f.accept(n(key = "h", ongoing = true, call = true, text = "0:01"), emptySet(), true))
         assertFalse("the call, later", f.accept(n(key = "h", ongoing = true, call = true, text = "0:02"), emptySet(), true))
         f.forget("h")

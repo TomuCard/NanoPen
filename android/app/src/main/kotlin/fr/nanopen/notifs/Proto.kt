@@ -63,6 +63,7 @@ data class Notif(
     val summary: Boolean = false, // a group's summary: its messages come one by one too
     val silent: Boolean = false, // no sound, no vibration on the phone
     val call: Boolean = false, // a call coming in
+    val media: Boolean = false, // a music or video player's controls
 )
 
 /**
@@ -71,8 +72,12 @@ data class Notif(
  *  - not a group's summary (the messages it sums up come on their own),
  *  - not empty,
  *  - not a silent one, if the user asked so,
- *  - not an ongoing one (music, navigation, a download), but a call,
- *    once,
+ *  - not an ongoing one (navigation, a download), but a call, once,
+ *  - not a player's (music, video, podcast): Android shows those in its
+ *    media controls, not with the notifications, and Spotify posts one
+ *    at each track, twice (the title, then the artist); not marked
+ *    ongoing, nor silent, they got through (21 Dec). What plays is in the
+ *    iPod's Musique tile,
  *  - not the same title and text again (an app that posts its
  *    notification anew to change a detail).
  */
@@ -83,7 +88,7 @@ class Filter(private val own: String) {
 
     @Synchronized
     fun accept(n: Notif, blocked: Set<String>, skipSilent: Boolean): Boolean {
-        if (n.pkg == own || n.pkg in blocked || n.summary) return false
+        if (n.pkg == own || n.pkg in blocked || n.summary || n.media) return false
         if (n.title.isBlank() && n.text.isBlank()) return false
         if (skipSilent && n.silent && !n.call) return false
         if (n.ongoing && !n.call) return false

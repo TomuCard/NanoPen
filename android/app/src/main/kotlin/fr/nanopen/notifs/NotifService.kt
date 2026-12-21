@@ -40,6 +40,7 @@ class NotifService : NotificationListenerService() {
             summary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
             silent = silent,
             call = n.category == Notification.CATEGORY_CALL,
+            media = isMedia(n),
         )
         val prefs = Prefs(this)
         if (sbn.packageName !in prefs.seen && sbn.packageName != packageName) prefs.seen = prefs.seen + sbn.packageName
@@ -54,6 +55,13 @@ class NotifService : NotificationListenerService() {
     }
 
     companion object {
+        /** a player's controls: it has a media session, or the media style,
+         * or says it is one (category "transport") */
+        fun isMedia(n: Notification): Boolean =
+            n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
+                n.extras.getString(Notification.EXTRA_TEMPLATE)?.contains("MediaStyle") == true ||
+                n.category == Notification.CATEGORY_TRANSPORT
+
         /** an app's name, else its package's */
         fun label(c: Context, pkg: String): String = try {
             c.packageManager.getApplicationLabel(c.packageManager.getApplicationInfo(pkg, 0)).toString()

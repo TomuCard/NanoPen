@@ -160,7 +160,7 @@ Ce qu'il faut retenir :
 
 - **Tout redessiner, puis `ui_flush()`.** Les fonctions `ui_*` dessinent dans
   une copie en mémoire ; `ui_flush()` l'envoie à l'écran en une fois, donc sans
-  scintillement. Redessiner les 432 × 240 points à chaque événement est assez
+  scintillement. Redessiner les 240 × 432 points à chaque événement est assez
   rapide.
 - **Dormir dans `poll()`.** Ne boucle jamais sans attendre : l'iPod chauffe et
   la batterie fond. Pour une animation ou une horloge, donne un délai à
@@ -174,10 +174,10 @@ Ce qu'il faut retenir :
 
 ## 4. L'écran
 
-L'iPod se tient **couché, bouton Home à droite**. Dans ce sens l'écran fait
-**432 points de large (`VW`) sur 240 de haut (`VH`)**, `x` vers la droite, `y`
-vers le bas, origine en haut à gauche. L'écran physique est en portrait
-(240 × 432) ; `ui.h` fait la rotation.
+L'iPod se tient **debout, bouton Home sous l'écran**, comme les anciens iPod.
+Dans ce sens l'écran fait **240 points de large (`VW`) sur 432 de haut
+(`VH`)**, `x` vers la droite, `y` vers le bas, origine en haut à gauche : c'est
+l'écran physique tel quel, sans rotation.
 
 | Fonction | Rôle |
 |---|---|
@@ -188,6 +188,8 @@ vers le bas, origine en haut à gauche. L'écran physique est en portrait
 | `ui_round(x, y, w, h, r, c)` | un rectangle plein aux coins arrondis de rayon `r` |
 | `ui_text(x, y, s, sc, c, max_w)` | du texte à l'échelle `sc` ; coupé avec `..` s'il dépasse `max_w` points (`0` : jamais coupé) ; rend la largeur dessinée |
 | `ui_text_c(cx, y, s, sc, c)` | du texte centré sur `cx` |
+| `ui_text_wrap(x, y, s, sc, c, max_w, n)` | du texte sur `n` lignes au plus, coupé entre les mots ; rend la hauteur utilisée |
+| `ui_text_wrap_c(cx, y, s, sc, c, max_w, n)` | la même chose, chaque ligne centrée sur `cx` |
 | `ui_text_w(s, sc)` | la largeur qu'aurait ce texte |
 | `ui_glyph(x, y, ch, sc, c)` | un seul caractère, par son code (table ci-dessous) |
 | `ui_ms()` | le temps écoulé en millisecondes (horloge qui ne recule jamais) |
@@ -200,10 +202,12 @@ orange.
 
 | Échelle | Hauteur | Caractères par ligne |
 |---|---|---|
-| 1 | 8 | 54 |
-| 2 | 16 | 27 |
-| 3 | 24 | 18 |
-| 4 | 32 | 13 |
+| 1 | 8 | 30 |
+| 2 | 16 | 15 |
+| 3 | 24 | 10 |
+| 4 | 32 | 7 |
+
+L'écran est étroit : un texte de plus d'une ligne passe par `ui_text_wrap()`.
 
 Les chaînes sont en UTF-8. Lettres accentuées affichées : `é è ê ë à á â ä å
 ç í ì î ï ñ ó ò ô ö ú ù û ü ÿ É Ç Ä Å Ö Ü Ñ ß æ Æ`, plus `« » °`. Tout autre
@@ -223,7 +227,7 @@ fichier non bloquant (`-1` si absent). On y lit des `struct input_event`.
 
 **Tactile** : un seul doigt. Passe chaque événement à `ui_touch_event(&t, &e)` ;
 quand elle rend `1`, `t.x` et `t.y` sont la position dans le repère de l'écran
-couché et `t.down` dit si le doigt touche. `t.was` est à toi : mets-le à jour
+(240 × 432, iPod debout) et `t.down` dit si le doigt touche. `t.was` est à toi : mets-le à jour
 (`t.was = t.down`) pour reconnaître les trois moments.
 
 | Condition | Moment |
@@ -267,12 +271,12 @@ défilement au doigt, la surbrillance avec Volume + / −, et rend la ligne
 ouverte (tape ou Lecture/pause). Exemple complet : `perso/apps/telecommande.c`.
 
 ```c
-static struct ui_list list = { 3, 0, 0, -1, 24, 240, 0, 0, 0 };	/* 3 lignes, de y 24 à 240 */
+static struct ui_list list = { 3, 0, 0, -1, 24, VH, 0, 0, 0 };	/* 3 lignes, de y 24 au bas */
 
 /* dessin */
 for (int i = ui_list_first(&list), y; i < list.n && (y = ui_list_y(&list, i)) < list.y1; i++) {
 	int hi = ui_list_row(&list, i, y);	/* fond, 1 si en surbrillance */
-	ui_text(16, y + 12, noms[i], 2, C_TEXT, 0);
+	ui_text(16, y + 14, noms[i], 2, C_TEXT, VW - 32);	/* lignes de 44 points */
 }
 ui_list_bar(&list);			/* puis la barre du haut par-dessus */
 
@@ -292,13 +296,13 @@ anciens iPod). Une app, c'est une ligne du tableau `tiles[]` de `perso/home.c` :
 
 | Champ | Contrainte |
 |---|---|
-| nom | **12 caractères environ** (au-delà il est coupé, selon la longueur du sous-titre) |
-| sous-titre | 16 caractères au plus |
+| nom | **11 caractères** au plus (au-delà il est coupé) |
+| sous-titre | 21 caractères au plus, sous le nom |
 | icône | un code de la table du [§4](#4-lécran) |
 | couleur | `0xffRRGGBB` |
 | commande | le programme et ses arguments, 5 mots au plus, terminés par `NULL` |
 
-Les lignes sont dans l'ordre du tableau. Cinq tiennent à l'écran ; au-delà, la
+Les lignes sont dans l'ordre du tableau. Huit tiennent à l'écran ; au-delà, la
 liste défile : glisse le doigt vers le haut ou le bas, ou déplace la
 surbrillance avec Volume + / − et ouvre avec Lecture/pause. Une barre fine, à
 droite, montre où on en est.
@@ -320,7 +324,7 @@ tuile.
 ```
 
 Le `read x` final garde le résultat à l'écran jusqu'à ce qu'on appuie sur Play
-ou Home. `term` affiche 54 colonnes sur 11 lignes au-dessus du clavier (davantage
+ou Home. `term` affiche 30 colonnes sur 29 lignes au-dessus du clavier (davantage
 clavier caché, d'un appui court sur Power), **un caractère par octet : pas
 d'accents** dans ce que le script affiche.
 
@@ -471,7 +475,7 @@ Un test pour ton app s'ajoute dans `tests/perso_emu.py`, avant le bloc
         e.button("down")
     e.button("p")                        # Lecture : ouvre la ligne
     if e.wait("essai: ready", 10):
-        e.tap((216, 124))                # son bouton, au milieu de l'écran
+        e.tap((120, 178))                # son bouton, au milieu de l'écran
         if e.wait("essai: 1", 5):
             e.shot("11-essai")           # une capture d'écran
             say("essai: counts a tap")
@@ -487,7 +491,7 @@ Un test pour ton app s'ajoute dans `tests/perso_emu.py`, avant le bloc
 
 | Outil | Rôle |
 |---|---|
-| `e.tap((x, y))` | une tape, dans le repère de l'écran couché |
+| `e.tap((x, y))` | une tape, dans le repère de l'écran (240 × 432, debout) |
 | `e.swipe(x0, x1, y)` | un glissement horizontal |
 | `e.button(k)` | un bouton : `"h"`, `"p"`, `"spc"`, `"up"`, `"down"` ; `hold=1.6` pour un appui long |
 | `e.wait(texte, secondes, n)` | attend que `texte` ait été écrit `n` fois (1 par défaut) |

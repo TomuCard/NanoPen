@@ -2,8 +2,8 @@
 /*
  * home: a personal home screen for Linux on the iPod nano, in place of
  * launcher (perso/perso.mk installs it as /bin/launcher, so initramfs/init
- * starts it unchanged). Held sideways (Home on the right): a top bar, then
- * a vertical list, one line an app, that scrolls (as the menus of the
+ * starts it unchanged). Held upright (Home below the screen): a top bar,
+ * then a vertical list, one line an app, that scrolls (as the menus of the
  * classic iPods).
  *
  * To add an app: put NAME.c in perso/apps/ (it becomes /apps/NAME;
@@ -43,8 +43,8 @@ struct tile {
 	const char *const argv[6];
 };
 
-/* One line each, in this order. The name is drawn 16 pixels a letter, the
- * hint 8: about 12 and 16 letters fit side by side. */
+/* One line each, in this order. The name is drawn 16 pixels a letter (11
+ * fit), the hint below it 8 pixels a letter (21 fit). */
 static const struct tile tiles[] = {
 	{ "Shell", "commandes", '>', 0xff2d6a4fu, { "term", NULL } },
 	{ "Réglages", "USB, Bluetooth", 0x0f, 0xff57606au, { "settings", NULL } },
@@ -65,7 +65,7 @@ static const struct tile tiles[] = {
 #define NT (int)(sizeof(tiles) / sizeof(tiles[0]))
 
 #define LIST_Y    24		/* below the top bar */
-#define LIST_B    224		/* above the line of help; five lines */
+#define LIST_B    (VH - 36)	/* above the two lines of help; eight lines */
 
 static volatile sig_atomic_t paused, resumed;
 static struct ui_list list = { NT, 0, 0, -1, LIST_Y, LIST_B, 0, 0, 0 };
@@ -104,18 +104,18 @@ static void draw(void)
 
 		while (fgets(l, sizeof(l), f))
 			if (!strncmp(l, "MemAvailable:", 13))
-				snprintf(mem, sizeof(mem), "%ld Mo", strtol(l + 13, NULL, 10) / 1024);
+				snprintf(mem, sizeof(mem), "%ld Mo", strtol(l + 13, NULL, 10) / 1024);	/* free */
 		fclose(f);
 	}
 	ui_rect(0, 0, VW, VH, C_BG);
 	for (int i = ui_list_first(&list), y; i < NT && (y = ui_list_y(&list, i)) < LIST_B; i++) {
-		int hw = ui_text_w(tiles[i].hint, 1), hi = ui_list_row(&list, i, y);
+		int hi = ui_list_row(&list, i, y);
 
-		ui_round(8, y + 5, 30, 30, 7, tiles[i].colour);
-		ui_glyph(11, y + 8, tiles[i].icon, 3, 0xffffffffu);
-		ui_text(48, y + 12, tiles[i].name, 2, C_TEXT, VW - 48 - 34 - hw - 12);
-		ui_text(VW - 34 - hw, y + 16, tiles[i].hint, 1, hi ? 0xffe0e0e0u : C_DIM, 0);
-		ui_glyph(VW - 22, y + 16, 0x10, 1, hi ? C_TEXT : C_DIM);	/* a small arrow */
+		ui_round(8, y + 7, 30, 30, 7, tiles[i].colour);
+		ui_glyph(11, y + 10, tiles[i].icon, 3, 0xffffffffu);
+		ui_text(48, y + 7, tiles[i].name, 2, C_TEXT, VW - 48 - 24);
+		ui_text(48, y + 28, tiles[i].hint, 1, hi ? 0xffe0e0e0u : C_DIM, VW - 48 - 24);
+		ui_glyph(VW - 18, y + 18, 0x10, 1, hi ? C_TEXT : C_DIM);	/* a small arrow */
 	}
 	ui_list_bar(&list);
 	ui_rect(0, 0, VW, LIST_Y, C_BAR);
@@ -129,10 +129,11 @@ static void draw(void)
 		ui_text(x, 8, "BT", 1, on ? C_ON : C_DIM, 0);
 		x -= 16;
 	}
-	snprintf(line, sizeof(line), "%lu:%02lu  %s libres", up / 60, up % 60, mem);
+	snprintf(line, sizeof(line), "%lu:%02lu  %s", up / 60, up % 60, mem);
 	ui_text(x - ui_text_w(line, 1), 8, line, 1, C_DIM, 0);
 	ui_rect(0, LIST_B, VW, VH - LIST_B, C_BG);
-	ui_text_c(VW / 2, 230, "Power 1 s : retour ici.  Home 2 s : iPod", 1, C_DIM);
+	ui_text_c(VW / 2, VH - 30, "Power 1 s : retour ici", 1, C_DIM);
+	ui_text_c(VW / 2, VH - 16, "Home 2 s : iPod", 1, C_DIM);
 	ui_flush();
 }
 

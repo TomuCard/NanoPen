@@ -149,7 +149,7 @@ static int is_on(void)
 /* the lines of the list: what each one is */
 enum { R_USB, R_BT, R_SND, R_SCAN, R_DEV };
 #define LIST_Y 24
-#define LIST_B 224		/* the last line of the screen is for notes */
+#define LIST_B (VH - 44)	/* the last three lines of the screen are for notes */
 static int items[R_DEV + ROWS];
 static struct ui_list list = { 0, 0, 0, -1, LIST_Y, LIST_B, 0, 0, 0 };
 
@@ -170,10 +170,10 @@ static void build_items(void)
 /* a small on / off switch at the right of a line */
 static void sw(int y, int on, int busy)
 {
-	int x = VW - 60, w = 44, h = 24;
+	int x = VW - 56, w = 44, h = 24;
 
-	ui_round(x, y + 8, w, h, h / 2, busy ? C_DIM : (on ? C_ON : C_OFF));
-	ui_round(on ? x + w - h + 3 : x + 3, y + 11, h - 6, h - 6, (h - 6) / 2, 0xffffffffu);
+	ui_round(x, y + 10, w, h, h / 2, busy ? C_DIM : (on ? C_ON : C_OFF));
+	ui_round(on ? x + w - h + 3 : x + 3, y + 13, h - 6, h - 6, (h - 6) / 2, 0xffffffffu);
 }
 
 /* busy: -1, or the line that is working */
@@ -191,46 +191,53 @@ static void draw(int busy)
 		int k = items[i], hi = ui_list_row(&list, i, y), b = busy == i;
 		uint32_t dim = hi ? 0xffe0e0e0u : C_DIM;
 		const char *name = "", *sub = "";
+		char usb[112];
+		int w = VW - 16 - 64;	/* beside the switch */
 
 		if (k == R_USB) {
-			name = "Console USB";
-			sub = b ? "patience..." : s;
+			name = "Console";
+			snprintf(usb, sizeof(usb), "câble USB : %s", s);
+			sub = b ? "patience..." : usb;
 			sw(y, on, b);
 		} else if (k == R_BT) {
 			name = "Bluetooth";
 			sub = b ? "en cours..." : bs;
 			sw(y, bon, b);
 		} else if (k == R_SND) {
-			name = "Son (casque)";
+			name = "Son casque";
 			sub = b ? "en cours..." : "plus de mémoire";
 			sw(y, bt_audio_on(), b);
 		} else if (k == R_SCAN) {
 			name = "Rechercher";
 			sub = b ? "recherche, 8 s..." : "appareils proches, 8 s";
-			ui_glyph(VW - 22, y + 16, 0x10, 1, dim);
+			ui_glyph(VW - 18, y + 18, 0x10, 1, dim);
+			w = VW - 16 - 24;
 		} else {
 			struct btdev *d = &devs[k - R_DEV];
-			const char *act = d->connected ? "Déconnecter" : (d->paired ? "Connecter" : "Associer");
+			/* short words: the address is beside it */
+			const char *act = d->connected ? "Couper" : (d->paired ? "Connecter" : "Associer");
 
 			name = d->name;
 			sub = b ? "en cours..." : d->addr;
-			ui_text(VW - 16 - ui_text_w(act, 1), y + 16, act, 1,
+			ui_text(VW - 12 - ui_text_w(act, 1), y + 28, act, 1,
 				hi ? C_TEXT : d->connected ? C_ON : C_NOTE, 0);
+			w = VW - 32;
 		}
-		ui_text(16, y + 5, name, 2, C_TEXT, VW - 16 - 112);
-		ui_text(16, y + 26, sub, 1, k == R_BT && bon && !b ? (hi ? C_TEXT : C_ON) : dim, VW - 16 - 112);
+		ui_text(16, y + 7, name, 2, C_TEXT, w);
+		ui_text(16, y + 28, sub, 1, k == R_BT && bon && !b ? (hi ? C_TEXT : C_ON) : dim,
+			k >= R_DEV ? 17 * 8 : w);
 	}
 	ui_list_bar(&list);
-	if (list.n * UI_ROW_H - list.scroll < LIST_B - LIST_Y - 40) {
-		int y = LIST_Y + list.n * UI_ROW_H - list.scroll + 10;
+	if (list.n * UI_ROW_H - list.scroll < LIST_B - LIST_Y - 64) {
+		int y = LIST_Y + list.n * UI_ROW_H - list.scroll + 12;
 
 		if (!bon) {
-			ui_text(16, y, "Éteint. Le lien avec un PC en a besoin.", 1, C_DIM, VW - 32);
-			ui_text(16, y + 12, "Une fois allumé : Son, pour un casque.", 1, C_DIM, VW - 32);
-			ui_text(16, y + 24, "Associations gardées en mémoire vive seulement.", 1, C_DIM, VW - 32);
+			y += ui_text_wrap(16, y, "Éteint. Le lien avec un PC en a besoin.", 1, C_DIM, VW - 32, 2);
+			y += ui_text_wrap(16, y, "Une fois allumé : Son, pour un casque.", 1, C_DIM, VW - 32, 2);
+			ui_text_wrap(16, y, "Associations gardées en mémoire vive seulement.", 1, C_DIM, VW - 32, 2);
 		} else if (!ndevs) {
-			ui_text(16, y, bt_audio_on() ? "Rechercher, casque en mode association."
-						 : "Son : seulement pour un casque.", 1, C_DIM, VW - 32);
+			ui_text_wrap(16, y, bt_audio_on() ? "Rechercher, casque en mode association."
+						      : "Son : seulement pour un casque.", 1, C_DIM, VW - 32, 2);
 		}
 	}
 	ui_rect(0, 0, VW, LIST_Y, C_BAR);
@@ -244,7 +251,7 @@ static void draw(int busy)
 			n += 11;
 		else if (!strncmp(n, "bt: ", 4))
 			n += 4;
-		ui_text(12, VH - 12, n, 1, C_NOTE, VW - 24);
+		ui_text_wrap(12, LIST_B + 6, n, 1, C_NOTE, VW - 24, 3);
 	}
 	ui_flush();
 }

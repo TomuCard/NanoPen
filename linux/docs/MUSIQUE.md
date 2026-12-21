@@ -6,12 +6,15 @@ reste sur le téléphone** (ou sur son casque) : l'iPod ne reçoit pas d'audio,
 donc pas de bluealsa, et rien à installer sur le téléphone.
 
 <p>
-  <img src="img/musique-lecture.png" width="432" alt="La tuile Musique pendant la lecture">
-  <img src="img/musique-associer.png" width="432" alt="L'écran d'association">
+  <img src="img/musique-lecture.png" width="240" alt="La tuile Musique pendant la lecture">
+  <img src="img/musique-associer.png" width="240" alt="L'écran d'association">
 </p>
 
-> **État : écrit et testé contre un faux BlueZ, pas encore essayé sur un vrai
-> iPod ni avec un vrai téléphone.** Voir [ce qui reste à vérifier](#ce-qui-reste-à-vérifier).
+> **État : marche avec un téléphone Android, essayé le 21 décembre
+> 2026.** Titre, artiste, lecture/pause, suivant, précédent et volume, par les
+> touches HID ([pourquoi](#pourquoi-des-touches-hid)). La barre d'avancement
+> n'apparaît pas avec ce téléphone : il donne une durée de 0 (voir
+> [limites](#limites)).
 
 | Côté | Fichier | Rôle |
 |---|---|---|
@@ -33,6 +36,31 @@ Press).
 la liaison AVRCP **depuis l'iPod** (un téléphone ne l'ouvre de lui-même qu'à
 côté d'une liaison audio, que l'iPod n'offre pas), puis écrit une ligne par
 changement. La tuile lit ces lignes et dessine.
+
+### Pourquoi des touches HID
+
+Android ignore les touches AVRCP d'un appareil qui n'est pas son **appareil
+audio actif** : seule « lecture » passe (sa pile AVRCP, `device.cc`,
+`HandlePassThrough`). Sans liaison audio, l'iPod ne l'est jamais. Pause,
+suivant, précédent et volume restaient donc sans effet.
+
+`btmedia` est aussi un **clavier qui n'a que des touches multimédia** (HID,
+« Consumer Control ») : lecture/pause, suivant, précédent, volume +/−. Android
+applique ces touches à l'appli qui joue, sans liaison audio, et le volume est
+celui du téléphone. AVRCP reste là pour le titre, l'artiste et l'avancement.
+bluetoothd annonce le service HID (sa fiche SDP vient de `btmedia`), et
+`btmedia` attend lui-même les deux canaux HID (PSM 0x11 et 0x13).
+
+- Quand le téléphone **s'associe depuis ses réglages**, il ouvre tout ce que
+  l'iPod annonce, HID compris : rien à faire.
+- Ensuite, à chaque ouverture de la tuile, c'est l'iPod qui rouvre HID dès
+  qu'AVRCP est relié (3 essais).
+- Si HID n'est pas relié, la tuile le dit sous les boutons. Sur le téléphone :
+  Bluetooth, **iPod nano**, **Connecter** (ou l'interrupteur « Périphérique
+  d'entrée »).
+
+Un clavier qui n'a que des touches multimédia n'est pas un clavier « à
+lettres » pour Android : le clavier à l'écran du téléphone reste.
 
 **Mémoire** : aucune bibliothèque de plus. `btmedia` est un autre nom du
 programme `btserial` (qui contient déjà libdbus) : `bt.tar.xz` grossit de
@@ -77,7 +105,11 @@ directement sur le nouveau Linux ; sinon icône **Linux**.
    | bouton du milieu, ou **Play/Pause** de l'iPod | pause, puis reprise |
    | bouton de droite, ou glisser le titre vers la gauche | morceau suivant, le titre change sur l'iPod |
    | bouton de gauche, ou glisser vers la droite | début du morceau, ou morceau précédent |
-   | **Volume +** / **Volume −** de l'iPod | volume du téléphone (beaucoup de téléphones l'ignorent : voir plus bas) |
+   | **Volume +** / **Volume −** de l'iPod | volume du téléphone |
+
+   S'il y a une phrase « Pour pause, suivant et volume... » sous les boutons,
+   les touches HID ne sont pas reliées : seule la lecture marchera (voir
+   [pourquoi](#pourquoi-des-touches-hid)).
 
 7. **Home** revient à l'accueil. La liaison reste ouverte ; rouvrir la tuile
    reprend tout de suite.
@@ -98,7 +130,9 @@ téléphone non. Deux façons de faire :
 
   La tuile appelle alors directement ce téléphone, sans le rendre visible ni
   qu'il le soit. Comme l'iPod a perdu la clé, le téléphone redemande
-  d'**accepter l'association** une fois par démarrage de l'iPod.
+  d'**accepter l'association** une fois par démarrage de l'iPod. Une
+  association demandée par l'iPod n'ouvre pas les touches HID : la première
+  fois, sur le téléphone, Bluetooth, iPod nano, **Connecter**.
 - **Sans.** La tuile rend l'iPod visible à chaque fois. Sur le téléphone,
   « Oublier l'appareil » iPod nano puis réassocier.
 
@@ -139,25 +173,28 @@ tape `toggle`, `next`, `prev`, `volup`, `voldown`, puis `quit`.
 | « Pas de liaison » avec `Authentication Failed` | le téléphone a une ancienne clé : l'oublier sur le téléphone, réassocier |
 | « Pas de liaison » avec `Protocol not available` | le téléphone n'annonce pas de cible AVRCP : rare, mais à noter |
 | relié mais titre vide pendant la lecture | l'appli musicale ne publie pas ses métadonnées (essayer une autre) |
-| Volume +/− sans effet | normal sur beaucoup de téléphones (voir limites) |
+| seule la lecture marche, phrase sous les boutons | HID non relié : sur le téléphone, Bluetooth, iPod nano, Connecter |
+| `HID to the phone (3/3): Connection refused` dans le journal | le téléphone ne connaît pas encore l'iPod comme clavier : l'oublier sur le téléphone, puis l'associer **depuis le téléphone** |
+| `HID PSM 0x11: Address in use` | un autre programme tient les canaux HID ; `btmedia` fonctionne alors sans les touches |
 
 ## Ce qui reste à vérifier
 
-Le code a été testé contre un faux bluetoothd (mêmes appels D-Bus, mêmes
-signaux) et compile pour l'iPod. Sur le vrai matériel, deux inconnues :
+Essai du 21 décembre 2026 (un téléphone Android) : la liaison AVRCP sans
+liaison audio marche (titre, artiste, lecture) ; les autres touches AVRCP
+sont ignorées par Android, d'où HID. Associé depuis le téléphone, celui-ci
+ouvre HID de lui-même et toutes les touches marchent. Reste à vérifier :
 
-1. **Un téléphone accepte-t-il une liaison AVRCP sans liaison audio ?** La
-   pile Bluetooth d'Android semble prévoir ce cas (liaison « télécommande
-   seule »), mais aucun essai ici. Si le téléphone refuse, le plan B est de déclarer
-   l'iPod comme récepteur audio sans jamais lire le son ; c'est plus lourd et
-   le téléphone enverrait alors son audio vers l'iPod, à éviter tant que
-   possible.
-2. **Les touches de volume.** AVRCP les envoie (`VOLUME UP/DOWN`), beaucoup
-   de téléphones ne les appliquent qu'à une liaison audio.
+1. **La réouverture par l'iPod** : en quittant puis en rouvrant la tuile,
+   l'iPod rouvre-t-il HID lui-même ?
+2. **La durée** avec d'autres applis musicales (voir [limites](#limites)).
 
 ## Limites
 
 - Android visé. Un iPhone est une cible AVRCP lui aussi : **pas essayé**.
+- Pas de barre d'avancement si le téléphone ne donne pas la durée du morceau.
+  Le téléphone essayé donne une durée de 0 et un état toujours « en pause »
+  à l'iPod : Android garde le vrai état pour sa sortie audio, que l'iPod
+  n'est pas. La tuile n'affiche alors ni barre ni temps.
 - Pas de pochette : elle passe par OBEX (AVRCP 1.6), non compilé
   (`--disable-obex`), et coûterait de la mémoire.
 - Pas de liste de lecture ni de recherche (navigation AVRCP) : seulement le

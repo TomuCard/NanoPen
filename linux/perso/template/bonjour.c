@@ -3,8 +3,8 @@
  * bonjour: the app to copy to start a new one for the personal home screen
  * (perso/home.c): cp it to perso/apps/NAME.c. Here it is built by
  * `make perso`, so that it is known to compile, and left out of the bundle.
- * It draws with initramfs/ui.h (the view is 432 x 240, held sideways, Home
- * on the right), counts the taps on a button and names the last key
+ * It draws with initramfs/ui.h (the view is 240 x 432, held upright, Home
+ * below the screen), counts the taps on a button and names the last key
  * pressed.
  * Home goes back to the home screen. Holding Power for 1 second does too,
  * in every app: the home screen closes the app itself.
@@ -20,8 +20,8 @@
 #define C_BTN    0xff8250dfu
 
 /* the button */
-#define BX 116
-#define BY 96
+#define BX 20
+#define BY 150
 #define BW 200
 #define BH 56
 
@@ -42,13 +42,13 @@ static void draw(int pressed)
 	ui_text(8, 8, "Bonjour", 1, C_TEXT, 0);
 	ui_text(VW - 8 - ui_text_w("Home : retour", 1), 8, "Home : retour", 1, C_DIM, 0);
 
-	ui_text_c(VW / 2, 44, "Bonjour !", 3, C_TEXT);
+	ui_text_c(VW / 2, 70, "Bonjour !", 3, C_TEXT);
 	ui_round(BX, BY, BW, BH, 12, pressed ? 0xff5b3aa0u : C_BTN);
 	ui_text_c(VW / 2, BY + 20, "Touchez-moi", 2, 0xffffffffu);
 	snprintf(line, sizeof(line), "%d appui%s", taps, taps > 1 ? "s" : "");
-	ui_text_c(VW / 2, 172, line, 2, C_TEXT);
+	ui_text_c(VW / 2, 240, line, 2, C_TEXT);
 	snprintf(line, sizeof(line), "Dernière touche : %s", key);
-	ui_text_c(VW / 2, 204, line, 1, C_DIM);
+	ui_text_c(VW / 2, 276, line, 1, C_DIM);
 	ui_flush();
 }
 

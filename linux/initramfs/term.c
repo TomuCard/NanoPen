@@ -3,16 +3,16 @@
  * term: a shell on the iPod nano's screen with an on-screen keyboard, so
  * Linux can be used without a serial cable.
  *
- * Sideways, like Tiny LLM's keyboard: drawn for the iPod held on its side
- * with Home on the right, so the keyboard gets the full 432 px width. Logical
- * view 432 x 240; view (x, y) is panel (239 - y, x). The top part is a small
- * terminal (54 x 11 characters, 8 x 8 font from the kernel, GPL-2.0), the
- * bottom four rows are the keyboard, with three layers (letters, 123, #+=).
- * Shift and Ctrl apply to the next key (Shift twice: caps lock).
+ * Upright, as the other screens (initramfs/ui.h): drawn for the iPod held
+ * with Home below the screen; the view is the panel, 240 x 432. The top
+ * part is the terminal (30 x 29 characters, 8 x 8 font from the kernel,
+ * GPL-2.0), the bottom four rows are the keyboard, with three layers
+ * (letters, 123, #+=). "maj" (Shift) and Ctrl apply to the next key (maj
+ * twice: caps lock); the house key goes back to the home screen.
  *
  * Buttons: Volume +/- = scroll the text back and forward (500 lines kept;
  * the "up"/"dn" keys on the 123 and #+= layers are shell history),
- * Play/Pause = Enter, Power = hide or show the keyboard (26 lines of
+ * Play/Pause = Enter, Power = hide or show the keyboard (47 lines of
  * terminal). Started from the home screen, Home or the "back" key goes
  * back to it; held 2 s, Home is the kernel's way back to the iPod.
  *
@@ -46,13 +46,14 @@
 #include <unistd.h>
 #include "font8x8.h"
 
-#define VW 432
-#define VH 240
-#define ROW_H 34
+#define VW 240
+#define VH 432
+#define ROW_H 40
 #define KB_Y (VH - 4 * ROW_H)
 #define LINE_H 9
-#define COLS 54
-#define ROWS_MAX 26
+#define COLS (VW / 8)
+#define ROWS_KB ((KB_Y - 6) / LINE_H)	/* with the keyboard */
+#define ROWS_MAX ((VH - 4) / LINE_H)
 
 static unsigned *fb, *fb_screen;	/* fb: the back buffer */
 static int fb_stride;
@@ -66,20 +67,20 @@ static void flush(void)
 }
 static volatile sig_atomic_t paused, resumed;
 
-/* ---------- drawing in the sideways view ---------- */
+/* ---------- drawing: the view is the panel ---------- */
 static inline void px(int x, int y, unsigned c)
 {
     if ((unsigned)x < VW && (unsigned)y < VH)
-        fb[x * fb_stride + (239 - y)] = c;
+        fb[y * fb_stride + x] = c;
 }
 
 static void rect(int x, int y, int w, int h, unsigned c)
 {
-    for (int i = x; i < x + w; i++) {
-        if ((unsigned)i >= VW) continue;
-        unsigned *col = fb + i * fb_stride;
-        for (int j = y; j < y + h; j++)
-            if ((unsigned)j < VH) col[239 - j] = c;
+    for (int j = y; j < y + h; j++) {
+        if ((unsigned)j >= VH) continue;
+        unsigned *row = fb + j * fb_stride;
+        for (int i = x; i < x + w; i++)
+            if ((unsigned)i < VW) row[i] = c;
     }
 }
 
@@ -106,7 +107,7 @@ static void text(int x, int y, const char *s, int scale, unsigned fg)
 #define C_FG   0xffd0d7deu
 #define C_CUR  0xff58a6ffu
 static char grid[ROWS_MAX][COLS];
-static int rows = 11, cx, cy, dirty_term = 1;
+static int rows = ROWS_KB, cx, cy, dirty_term = 1;
 /* scrollback: lines that went off the top, and how far back the view is */
 #define HIST 500
 static char hist[HIST][COLS];
@@ -234,7 +235,7 @@ static void draw_term(int blink)
     }
     if (back_lines) {
         char m[40];
-        snprintf(m, sizeof m, " %d lines back, Vol -: on ", back_lines);
+        snprintf(m, sizeof m, " %d lines back, Vol-: on ", back_lines);
         int w = 8 * (int)strlen(m);
         rect(VW - w, term_y0(), w, 8, C_CUR);
         text(VW - w, term_y0(), m, 1, C_BG);
@@ -256,20 +257,20 @@ struct key { const char *label; int kind; char ch; int w; };
 static const struct key L0[4][12] = {
     { C('q'), C('w'), C('e'), C('r'), C('t'), C('y'), C('u'), C('i'), C('o'), C('p') },
     { C('a'), C('s'), C('d'), C('f'), C('g'), C('h'), C('j'), C('k'), C('l'), C('-') },
-    { { "shift", K_SHIFT, 0, 3 }, C('z'), C('x'), C('c'), C('v'), C('b'), C('n'), C('m'), { "del", K_DEL, 0, 3 } },
-    { { "123", K_L123, 0, 3 }, { "ctrl", K_CTRL, 0, 3 }, { "space", K_SPACE, 0, 4 }, C('.'), C('/'), { "enter", K_ENTER, 0, 4 }, { "back", K_BACK, 0, 2 } },
+    { { "maj", K_SHIFT, 0, 3 }, C('z'), C('x'), C('c'), C('v'), C('b'), C('n'), C('m'), { "del", K_DEL, 0, 3 } },
+    { { "123", K_L123, 0, 3 }, { "ctrl", K_CTRL, 0, 3 }, { "space", K_SPACE, 0, 4 }, C('.'), C('/'), { "enter", K_ENTER, 0, 4 }, { "\x7f", K_BACK, 0, 2 } },
 };
 static const struct key L1[4][12] = {
     { C('1'), C('2'), C('3'), C('4'), C('5'), C('6'), C('7'), C('8'), C('9'), C('0') },
     { C('|'), C('>'), C('<'), C('&'), C(';'), C(':'), C('$'), C('"'), C('\''), C('=') },
     { { "#+=", K_LSYM, 0, 3 }, C('*'), C('('), C(')'), C('~'), C('_'), C('#'), C('!'), { "del", K_DEL, 0, 3 } },
-    { { "abc", K_LABC, 0, 3 }, { "ctrl", K_CTRL, 0, 3 }, { "space", K_SPACE, 0, 4 }, { "up", K_UP, 0, 2 }, { "dn", K_DOWN, 0, 2 }, { "enter", K_ENTER, 0, 4 }, { "back", K_BACK, 0, 2 } },
+    { { "abc", K_LABC, 0, 3 }, { "ctrl", K_CTRL, 0, 3 }, { "space", K_SPACE, 0, 4 }, { "up", K_UP, 0, 2 }, { "dn", K_DOWN, 0, 2 }, { "enter", K_ENTER, 0, 4 }, { "\x7f", K_BACK, 0, 2 } },
 };
 static const struct key L2[4][12] = {
     { C('['), C(']'), C('{'), C('}'), C('%'), C('^'), C('+'), C('@'), C('?'), C(',') },
     { C('\\'), C('`'), { "tab", K_TAB, 0, 2 }, { "esc", K_ESC, 0, 2 }, { "<", K_LEFT, 0, 2 }, { ">", K_RIGHT, 0, 2 }, { "up", K_UP, 0, 2 }, { "dn", K_DOWN, 0, 2 }, C('-'), C('/') },
     { { "123", K_L123, 0, 3 }, C('.'), C(','), C('!'), C('?'), C('\''), C('"'), C('_'), { "del", K_DEL, 0, 3 } },
-    { { "abc", K_LABC, 0, 3 }, { "ctrl", K_CTRL, 0, 3 }, { "space", K_SPACE, 0, 4 }, C('|'), C('>'), { "enter", K_ENTER, 0, 4 }, { "back", K_BACK, 0, 2 } },
+    { { "abc", K_LABC, 0, 3 }, { "ctrl", K_CTRL, 0, 3 }, { "space", K_SPACE, 0, 4 }, C('|'), C('>'), { "enter", K_ENTER, 0, 4 }, { "\x7f", K_BACK, 0, 2 } },
 };
 static const struct key (*const layers[3])[12] = { L0, L1, L2 };
 static int back_pressed;
@@ -311,7 +312,7 @@ static void draw_kb(void)
                 if ((shift || caps) && ch >= 'a' && ch <= 'z') ch = (char)(ch - 32);
                 glyph(x + (w - 16) / 2, y + (ROW_H - 16) / 2, (unsigned char)ch, 2, 0xffffffffu, 1);
             } else {
-                const char *l = k->kind == K_SHIFT && caps ? "CAPS" : k->label;
+                const char *l = k->kind == K_SHIFT && caps ? "MAJ" : k->label;
                 text(x + (w - 8 * (int)strlen(l)) / 2, y + (ROW_H - 8) / 2, l, 1, 0xffffffffu);
             }
         }
@@ -429,7 +430,7 @@ int main(int argc, char **argv)
     master = posix_openpt(O_RDWR | O_NOCTTY);
     if (master < 0 || grantpt(master) || unlockpt(master)) { perror("term: pty"); return 1; }
     memset(grid, ' ', sizeof grid);
-    set_rows(11);
+    set_rows(ROWS_KB);
     pid_t child = fork();
     if (child == 0) {
         setsid();
@@ -486,7 +487,7 @@ int main(int argc, char **argv)
             if (e.type == EV_ABS && e.code == ABS_Y) ty = e.value;
             if (e.type == EV_KEY && e.code == BTN_TOUCH) down = e.value;
             if (e.type != EV_SYN || paused) continue;
-            int vx = ty, vy = 239 - tx, r, i;    /* panel -> sideways view */
+            int vx = tx, vy = ty, r, i;    /* the view is the panel */
             if (down && !was_down) {
                 if (key_at(vx, vy, &r, &i)) { pressed_r = r; pressed_i = i; held_since = now_ms(); repeat_at = held_since + 500; }
                 dirty_kb = 1;
@@ -511,7 +512,7 @@ int main(int argc, char **argv)
                 dirty_term = 1;
             }
             if (e.code == KEY_PLAYPAUSE) send("\r", 1);
-            if (e.code == KEY_POWER) { kb_shown = !kb_shown; set_rows(kb_shown ? 11 : ROWS_MAX); }
+            if (e.code == KEY_POWER) { kb_shown = !kb_shown; set_rows(kb_shown ? ROWS_KB : ROWS_MAX); }
             if (e.code == KEY_HOME && home_exits) quit = 1;
         }
         if (back_pressed && home_exits) quit = 1;

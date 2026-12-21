@@ -1,10 +1,12 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /*
  * ui.h: small drawing and input helpers for the full-screen programs
- * (launcher, music). The iPod is held sideways, Home on the right: the
- * view is 432 x 240, x to the right, y down. Drawing goes to a back
- * buffer; ui_flush() copies it to the framebuffer in one go.
- * Text uses the kernel's 8x8 font (code page 437), generated at build time.
+ * (launcher, music). The iPod is held upright, Home below the screen (as
+ * the classic iPods): the view is the panel itself, 240 x 432, x to the
+ * right, y down. Drawing goes to a back buffer; ui_flush() copies it to
+ * the framebuffer in one go.
+ * Text uses the kernel's 8x8 font (code page 437), generated at build time:
+ * at scale 1, 30 letters fit across the screen; at scale 2, 15.
  */
 #ifndef UI_H
 #define UI_H
@@ -23,8 +25,8 @@
 
 #include "font8x8.h"
 
-#define VW 432
-#define VH 240
+#define VW 240
+#define VH 432
 
 static uint32_t *ui_fb, *ui_back;
 static int ui_stride;
@@ -57,16 +59,18 @@ static __attribute__((unused)) void ui_flush(void)
 static inline void ui_px(int x, int y, uint32_t c)
 {
 	if ((unsigned)x < VW && (unsigned)y < VH)
-		ui_back[x * ui_stride + (239 - y)] = c;
+		ui_back[y * ui_stride + x] = c;
 }
 
 static __attribute__((unused)) void ui_rect(int x, int y, int w, int h, uint32_t c)
 {
-	for (int i = x < 0 ? 0 : x; i < x + w && i < VW; i++) {
-		uint32_t *col = ui_back + i * ui_stride;
+	int x0 = x < 0 ? 0 : x, x1 = x + w < VW ? x + w : VW;
 
-		for (int j = y < 0 ? 0 : y; j < y + h && j < VH; j++)
-			col[239 - j] = c;
+	for (int j = y < 0 ? 0 : y; j < y + h && j < VH; j++) {
+		uint32_t *row = ui_back + j * ui_stride;
+
+		for (int i = x0; i < x1; i++)
+			row[i] = c;
 	}
 }
 
@@ -123,16 +127,28 @@ static const char *ui_next(const char *s, unsigned char *out)
 	return s;
 }
 
+static __attribute__((unused)) int ui_text_w(const char *s, int sc)
+{
+	int n = 0;
+	unsigned char c;
+
+	while (*s) {
+		s = ui_next(s, &c);
+		n++;
+	}
+	return n * 8 * sc;
+}
+
 /* text at scale s, cut to max_w pixels (with ".." when cut); returns width */
 static __attribute__((unused)) int ui_text(int x, int y, const char *s, int sc, uint32_t fg, int max_w)
 {
-	int x0 = x, cw = 8 * sc;
+	int x0 = x, cw = 8 * sc, fits = max_w <= 0 || ui_text_w(s, sc) <= max_w;
 
 	while (*s) {
 		unsigned char c;
 		const char *n = ui_next(s, &c);
 
-		if (max_w > 0 && x + cw > x0 + max_w - (*n ? 2 * cw : 0) && *n) {
+		if (!fits && x + 2 * cw > x0 + max_w) {	/* room for ".." only */
 			ui_glyph(x, y, '.', sc, fg);
 			ui_glyph(x + cw / 2, y, '.', sc, fg);
 			return x + cw - x0;
@@ -144,16 +160,57 @@ static __attribute__((unused)) int ui_text(int x, int y, const char *s, int sc, 
 	return x - x0;
 }
 
-static __attribute__((unused)) int ui_text_w(const char *s, int sc)
+/* text in lines of at most max_w pixels, cut between words (a word longer
+ * than a line is split), at most max_lines (the last one ends in ".." if
+ * text is left); returns the height used. x is the left edge, or with
+ * centre set, the middle of each line. */
+static __attribute__((unused)) int ui_wrap(int x, int y, const char *s, int sc, uint32_t fg,
+					   int max_w, int max_lines, int centre)
 {
-	int n = 0;
-	unsigned char c;
+	int cw = 8 * sc, per = max_w / cw, lines = 0;
+	char l[128];
 
-	while (*s) {
-		s = ui_next(s, &c);
-		n++;
+	while (*s && lines < max_lines && per > 0) {
+		const char *p = s, *cut = NULL;
+		int n = 0;
+		unsigned char c;
+
+		while (*p == ' ')
+			p++;
+		s = p;
+		if (!*s)
+			break;
+		while (*p && n < per) {	/* letters, not bytes: é is two bytes */
+			if (*p == ' ')
+				cut = p;
+			p = ui_next(p, &c);
+			n++;
+		}
+		if (*p && *p != ' ' && cut && lines < max_lines - 1)
+			p = cut;	/* end the line at the last space */
+		else if (*p && lines == max_lines - 1)
+			p = s + strlen(s);	/* the last line: ui_text() cuts it */
+		snprintf(l, sizeof(l), "%.*s", (int)(p - s), s);
+		n = ui_text_w(l, sc);
+		ui_text(centre ? x - (n < max_w ? n : max_w) / 2 : x, y + lines * (cw + 4 * sc), l, sc, fg,
+			max_w);
+		lines++;
+		s = p;
 	}
-	return n * 8 * sc;
+	return lines * (cw + 4 * sc);
+}
+
+static __attribute__((unused)) int ui_text_wrap(int x, int y, const char *s, int sc, uint32_t fg,
+						int max_w, int max_lines)
+{
+	return ui_wrap(x, y, s, sc, fg, max_w, max_lines, 0);
+}
+
+/* the same, each line centred on cx */
+static __attribute__((unused)) int ui_text_wrap_c(int cx, int y, const char *s, int sc, uint32_t fg,
+						  int max_w, int max_lines)
+{
+	return ui_wrap(cx, y, s, sc, fg, max_w, max_lines, 1);
 }
 
 static __attribute__((unused)) void ui_text_c(int cx, int y, const char *s, int sc, uint32_t fg)
@@ -231,8 +288,8 @@ static __attribute__((unused)) int ui_touch_event(struct ui_touch *t, const stru
 		t->down = e->value;
 	if (e->type != EV_SYN)
 		return 0;
-	t->x = t->ty;		/* panel -> sideways view */
-	t->y = 239 - t->tx;
+	t->x = t->tx;		/* the view is the panel */
+	t->y = t->ty;
 	return 1;
 }
 
@@ -252,7 +309,7 @@ static __attribute__((unused)) unsigned long ui_ms(void)
  * l.y1; i++) { ui_list_row(&l, i, y); ...the line's content... }, then
  * ui_list_bar(&l), then whatever sits above y0 and below y1.
  */
-#define UI_ROW_H  40
+#define UI_ROW_H  44
 #define UI_SEL    0xff1f6febu	/* the highlighted line */
 #define UI_PRESS  0xff0b3d91u	/* the line under the finger */
 #define UI_LINE   0xff21262du	/* between two lines */

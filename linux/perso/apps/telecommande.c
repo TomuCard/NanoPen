@@ -39,7 +39,7 @@
 #define MAX_BTN  24
 #define NAME_LEN 48
 #define LIST_Y   24
-#define LIST_B   220		/* above the status line */
+#define LIST_B   (VH - 40)	/* above the status lines */
 
 enum { STARTING, NO_BT, WAITING, LINKED };
 
@@ -57,39 +57,39 @@ static uint32_t colour(int i)
 
 static void draw(void)
 {
-	char line[64];
-
 	ui_rect(0, 0, VW, VH, C_BG);
 	if (!list.n) {
-		ui_text_c(VW / 2, 56, state == STARTING ? "Bluetooth..." : state == NO_BT ? "Pas de Bluetooth" :
-			  state == WAITING ? "En attente du PC" : "PC connecté", 2, C_TEXT);
+		ui_text_wrap_c(VW / 2, 80, state == STARTING ? "Bluetooth..." : state == NO_BT ? "Pas de Bluetooth" :
+			       state == WAITING ? "En attente du PC" : "PC connecté", 2, C_TEXT, VW - 16, 2);
 		if (state == STARTING)
-			ui_text_c(VW / 2, 100, "Mise en route, 1 minute au plus.", 1, C_DIM);
+			ui_text_wrap_c(VW / 2, 140, "Mise en route, 1 minute au plus.", 1, C_DIM, VW - 16, 2);
 		if (state == NO_BT)
-			ui_text_c(VW / 2, 100, "Voir la tuile Test BT.", 1, C_DIM);
+			ui_text_c(VW / 2, 140, "Voir la tuile Test BT.", 1, C_DIM);
 		if (state == WAITING) {
-			ui_text_c(VW / 2, 100, "Sur le PC, dans le dossier du projet :", 1, C_DIM);
-			snprintf(line, sizeof(line), "python3 perso/pc/telecommande.py %s", own);
-			ui_text_c(VW / 2, 118, line, 1, C_TEXT);
-			ui_text_c(VW / 2, 150, "Les boutons viennent du PC.", 1, C_DIM);
+			ui_text_wrap_c(VW / 2, 140, "Sur le PC, dans le dossier du projet :", 1, C_DIM, VW - 16, 2);
+			/* the command, cut where it reads well: 28 letters a line */
+			ui_text_c(VW / 2, 176, "python3 perso/pc/", 1, C_TEXT);
+			ui_text_c(VW / 2, 190, "telecommande.py", 1, C_TEXT);
+			ui_text_c(VW / 2, 204, own, 1, C_TEXT);
+			ui_text_c(VW / 2, 236, "Les boutons viennent du PC.", 1, C_DIM);
 		}
 		if (state == LINKED)
-			ui_text_c(VW / 2, 100, "Aucun bouton reçu.", 1, C_DIM);
+			ui_text_c(VW / 2, 140, "Aucun bouton reçu.", 1, C_DIM);
 	}
 	for (int i = ui_list_first(&list), y; i < list.n && (y = ui_list_y(&list, i)) < LIST_B; i++) {
 		int hi = ui_list_row(&list, i, y);
 
-		ui_round(8, y + 5, 30, 30, 7, colour(i));
-		ui_glyph(11, y + 8, 0x10, 3, 0xffffffffu);
-		ui_text(48, y + 12, btn[i], 2, C_TEXT, VW - 48 - 34);
-		ui_glyph(VW - 22, y + 16, 0x10, 1, hi ? C_TEXT : C_DIM);
+		ui_round(8, y + 7, 30, 30, 7, colour(i));
+		ui_glyph(11, y + 10, 0x10, 3, 0xffffffffu);
+		ui_text(48, y + 14, btn[i], 2, C_TEXT, VW - 48 - 24);
+		ui_glyph(VW - 18, y + 18, 0x10, 1, hi ? C_TEXT : C_DIM);
 	}
 	ui_list_bar(&list);
 	ui_rect(0, 0, VW, LIST_Y, C_BAR);
 	ui_text(8, 8, "Télécommande", 1, C_TEXT, 0);
 	ui_text(VW - 8 - ui_text_w("Home : retour", 1), 8, "Home : retour", 1, C_DIM, 0);
 	ui_rect(0, LIST_B, VW, VH - LIST_B, C_BG);
-	ui_text(8, 226, status, 1, C_DIM, VW - 16);
+	ui_text_wrap(8, LIST_B + 6, status, 1, C_DIM, VW - 16, 2);
 	ui_flush();
 }
 

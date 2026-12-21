@@ -5,7 +5,9 @@
  * title, the artist and where the song is, and sends play / pause, next,
  * previous and the volume keys. Nothing to install on the phone (Android;
  * Spotify, YouTube Music, ... any app that shows its controls on the lock
- * screen).
+ * screen). The keys go as a keyboard's media keys (HID), which Android
+ * takes from a device without an audio link; btmedia says "hid on" when
+ * they are linked. Held upright, Home below the screen.
  *
  * The Bluetooth side is btmedia (bt/btmedia.c, in the Bluetooth programs):
  * this app starts it with pipes, reads one line per change and writes one
@@ -42,15 +44,18 @@
 #define C_TRACK  0xff30363du
 
 /* three buttons along the bottom */
-#define BW 132
-#define BH 62
-#define BY 168
-#define BX(i) (8 + (i) * (BW + 10))
+#define BW 70
+#define BH 64
+#define BY 306
+#define BX(i) (8 + (i) * (BW + 7))
 #define SWIPE_PX 48
+#define ART_Y 54		/* the square where a cover would be */
+#define ART_S 120
 
 enum { STARTING, NO_BT, NOPHONE, CONNECTING, PAIRING, LINKED, FAILED };
 
 static int state = STARTING, pressed = -1, playing, visible = -1;
+static int hid = -1;		/* the media keys: 1 linked, 0 not yet, -2 impossible, -1 not said */
 static char title[128], artist[128], album[128], player[48], phone[64], phone_addr[18];
 static char newphone[18], info[96], toast[32], bt_name[40] = "iPod nano", pin[20] = "0000";
 static unsigned long duration, position, pos_at, toast_until, newphone_at;
@@ -133,53 +138,74 @@ static void line_c(int y, const char *s, int sc, uint32_t c)
 		ui_text(8, y, s, sc, c, VW - 16);
 }
 
+/* centred lines, cut between words; returns the height used */
+static int para(int y, const char *s, int sc, uint32_t c, int lines)
+{
+	return ui_text_wrap_c(VW / 2, y, s, sc, c, VW - 16, lines);
+}
+
 static void draw_linked(void)
 {
 	char a[16], b[16], l[96];
 	unsigned long p = now_pos();
-	int w;
+	int w, y;
 
-	if (newphone[0] && ui_ms() - newphone_at < 30000) {
-		snprintf(l, sizeof(l), "Au prochain démarrage : NANOPEN_PHONE=%s (.env)", newphone);
-		ui_text(8, 32, l, 1, C_ACCENT, VW - 16);
+	if (toast[0] && ui_ms() < toast_until) {
+		line_c(34, toast, 1, C_ACCENT);
 	} else {
-		ui_text(8, 32, player[0] ? player : "Téléphone", 1, C_DIM, 200);
 		snprintf(l, sizeof(l), "%s", playing ? "Lecture" : "En pause");
-		ui_text(VW - 8 - ui_text_w(l, 1), 32, l, 1, playing ? C_ACCENT : C_DIM, 0);
+		ui_text(8, 34, player[0] ? player : phone[0] ? phone : "Téléphone", 1, C_DIM,
+			VW - 24 - ui_text_w(l, 1));
+		ui_text(VW - 8 - ui_text_w(l, 1), 34, l, 1, playing ? C_ACCENT : C_DIM, 0);
 	}
-	if (!title[0] && !artist[0]) {
-		line_c(62, "Rien en cours", 2, C_TEXT);
-		line_c(92, "Lance la musique sur le téléphone,", 1, C_DIM);
-		line_c(106, "ou touche lecture.", 1, C_DIM);
+	if (newphone[0] && ui_ms() - newphone_at < 30000) {
+		/* in the cover's place for 30 s: the address to keep */
+		y = ART_Y + 16 + para(ART_Y + 16, "Au prochain démarrage, dans .env :", 1, C_ACCENT, 2);
+		line_c(y + 8, "NANOPEN_PHONE=", 1, C_ACCENT);
+		line_c(y + 22, newphone, 1, C_ACCENT);
 	} else {
-		line_c(52, title, ui_text_w(title, 3) <= VW - 16 ? 3 : 2, C_TEXT);
-		line_c(86, artist, 2, C_DIM);
-		line_c(110, album, 1, C_DIM);
+		ui_round((VW - ART_S) / 2, ART_Y, ART_S, ART_S, 14, C_BTN);
+		ui_glyph((VW - 64) / 2, ART_Y + (ART_S - 64) / 2, 0x0e, 8, playing ? C_ACCENT : C_TRACK);
 	}
-	/* where the song is */
-	ui_round(8, 130, VW - 16, 6, 3, C_TRACK);
+	y = ART_Y + ART_S + 14;
+	if (!title[0] && !artist[0]) {
+		line_c(y, "Rien en cours", 2, C_TEXT);
+		para(y + 28, "Lance la musique sur le téléphone, ou touche lecture.", 1, C_DIM, 2);
+	} else {
+		para(y, title, 2, C_TEXT, 2);
+		line_c(y + 52, artist, 1, C_DIM);
+		line_c(y + 66, album, 1, C_DIM);
+	}
+	/* where the song is, only when the phone gives the song's length: to a
+	 * device that is not its audio output, Android may give 0 and
+	 * "paused" whatever plays (seen with an Android phone) */
 	if (duration) {
+		ui_round(8, 274, VW - 16, 6, 3, C_TRACK);
 		w = (int)((unsigned long long)(VW - 16) * p / duration);
 		if (w > 0)
-			ui_round(8, 130, w < 6 ? 6 : w, 6, 3, C_ACCENT);
-	}
-	mmss(a, sizeof(a), p);
-	ui_text(8, 144, a, 1, C_DIM, 0);
-	if (duration) {
+			ui_round(8, 274, w < 6 ? 6 : w, 6, 3, C_ACCENT);
+		mmss(a, sizeof(a), p);
+		ui_text(8, 286, a, 1, C_DIM, 0);
 		mmss(b, sizeof(b), duration);
-		ui_text(VW - 8 - ui_text_w(b, 1), 144, b, 1, C_DIM, 0);
+		ui_text(VW - 8 - ui_text_w(b, 1), 286, b, 1, C_DIM, 0);
 	}
 	for (int i = 0; i < 3; i++) {
 		ui_round(BX(i), BY, BW, BH, 12, i == pressed ? C_BTN_ON : i == 1 ? 0xff238636u : C_BTN);
 		icon(i, 0xffffffffu);
 	}
+	/* the keys need HID (bt/btmedia.c): say how to get it */
+	if (hid == 0)
+		para(BY + BH + 12, "Pour pause, suivant et volume : sur le téléphone, Bluetooth, "
+		     "iPod nano, Connecter.", 1, C_DIM, 4);
+	else if (hid == -2)
+		para(BY + BH + 12, "Touches indisponibles : voir /tmp/btmedia.log", 1, C_DIM, 3);
 }
 
 static void draw_waiting(void)
 {
-	char l[96];
-	const char *big = "", *l1 = "", *l2 = "", *l3 = "";
 	char b1[96] = "", b2[96] = "";
+	const char *big = "", *l1 = "", *l2 = "", *l3 = "";
+	int y;
 
 	switch (state) {
 	case STARTING:
@@ -192,8 +218,8 @@ static void draw_waiting(void)
 		break;
 	case NOPHONE:
 		big = "Associe ton téléphone";
-		l1 = "Sur le téléphone : Réglages, Bluetooth,";
-		snprintf(b1, sizeof(b1), "puis \"%s\" dans les appareils.", bt_name);
+		l1 = "Sur le téléphone : Réglages, Bluetooth, associer un appareil,";
+		snprintf(b1, sizeof(b1), "puis \"%s\".", bt_name);
 		l2 = b1;
 		if (visible == 0)
 			snprintf(b2, sizeof(b2), "Visible tant que l'app est ouverte. Code : %s", pin);
@@ -219,14 +245,14 @@ static void draw_waiting(void)
 		l3 = "Nouvel essai toutes les 15 secondes.";
 		break;
 	}
-	line_c(52, big, 2, C_TEXT);
-	line_c(92, l1, 1, C_DIM);
-	line_c(108, l2, 1, C_DIM);
-	line_c(124, l3, 1, C_DIM);
+	y = 80 + para(80, big, 2, C_TEXT, 2) + 20;
+	y += para(y, l1, 1, C_DIM, 3) + 6;
+	y += para(y, l2, 1, C_DIM, 3) + 6;
+	para(y, l3, 1, C_DIM, 3);
 	if (newphone[0]) {
-		line_c(170, "Pour le retrouver au prochain démarrage, dans .env :", 1, C_DIM);
-		snprintf(l, sizeof(l), "NANOPEN_PHONE=%s", newphone);
-		line_c(186, l, 1, C_ACCENT);
+		y = 300 + para(300, "Pour le retrouver au prochain démarrage, dans .env :", 1, C_DIM, 2);
+		line_c(y + 6, "NANOPEN_PHONE=", 1, C_ACCENT);
+		line_c(y + 20, newphone, 1, C_ACCENT);
 	}
 }
 
@@ -235,10 +261,6 @@ static void draw(void)
 	ui_rect(0, 0, VW, VH, C_BG);
 	ui_rect(0, 0, VW, 24, C_BAR);
 	ui_text(8, 8, "Musique", 1, C_TEXT, 0);
-	if (toast[0] && ui_ms() < toast_until)
-		ui_text_c(VW / 2, 8, toast, 1, C_ACCENT);
-	else if (state == LINKED && phone[0])
-		ui_text_c(VW / 2, 8, phone, 1, C_DIM);
 	ui_text(VW - 8 - ui_text_w("Home : retour", 1), 8, "Home : retour", 1, C_DIM, 0);
 	if (state == LINKED)
 		draw_linked();
@@ -294,6 +316,8 @@ static void message(char *m)
 	} else if (!strcmp(m, "position")) {
 		position = strtoul(v, NULL, 10);
 		pos_at = ui_ms();
+	} else if (!strcmp(m, "hid")) {
+		hid = !strcmp(v, "on") ? 1 : !strcmp(v, "off") ? 0 : -2;
 	}
 }
 

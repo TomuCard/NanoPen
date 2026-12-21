@@ -243,4 +243,149 @@ static __attribute__((unused)) unsigned long ui_ms(void)
 	clock_gettime(CLOCK_MONOTONIC, &ts);
 	return (unsigned long)ts.tv_sec * 1000ul + (unsigned long)(ts.tv_nsec / 1000000);
 }
+/*
+ * A vertical list, the menus of every screen (as on the classic iPods):
+ * lines UI_ROW_H high between y0 and y1, one highlighted (sel).
+ * Touch: a drag up or down scrolls, a tap opens the line. Keys: Volume +
+ * and - move the highlight (held, it repeats), Play/pause opens it.
+ * Drawing: for (i = ui_list_first(&l); i < l.n && (y = ui_list_y(&l, i)) <
+ * l.y1; i++) { ui_list_row(&l, i, y); ...the line's content... }, then
+ * ui_list_bar(&l), then whatever sits above y0 and below y1.
+ */
+#define UI_ROW_H  40
+#define UI_SEL    0xff1f6febu	/* the highlighted line */
+#define UI_PRESS  0xff0b3d91u	/* the line under the finger */
+#define UI_LINE   0xff21262du	/* between two lines */
+#define UI_DRAG   10		/* a finger that moves this far scrolls */
+
+struct ui_list {
+	int n, sel, scroll, pressed;
+	int y0, y1;
+	int down_y, scroll0, drag;
+};
+
+static __attribute__((unused)) int ui_list_max(const struct ui_list *l)
+{
+	int h = l->n * UI_ROW_H - (l->y1 - l->y0);
+
+	return h > 0 ? h : 0;
+}
+
+/* keeps sel and scroll in bounds, for a list whose length changed */
+static __attribute__((unused)) void ui_list_fix(struct ui_list *l)
+{
+	if (l->sel >= l->n)
+		l->sel = l->n ? l->n - 1 : 0;
+	if (l->sel < 0)
+		l->sel = 0;
+	if (l->pressed >= l->n)
+		l->pressed = -1;
+	if (l->scroll > ui_list_max(l))
+		l->scroll = ui_list_max(l);
+	if (l->scroll < 0)
+		l->scroll = 0;
+}
+
+/* scrolls just enough to show line sel */
+static __attribute__((unused)) void ui_list_show(struct ui_list *l)
+{
+	if (l->sel * UI_ROW_H < l->scroll)
+		l->scroll = l->sel * UI_ROW_H;
+	else if ((l->sel + 1) * UI_ROW_H > l->scroll + l->y1 - l->y0)
+		l->scroll = (l->sel + 1) * UI_ROW_H - (l->y1 - l->y0);
+	ui_list_fix(l);
+}
+
+static __attribute__((unused)) int ui_list_at(const struct ui_list *l, int y)
+{
+	int i;
+
+	if (y < l->y0 || y >= l->y1)
+		return -1;
+	i = (y - l->y0 + l->scroll) / UI_ROW_H;
+	return i < l->n ? i : -1;
+}
+
+/* feeds a touch report (after ui_touch_event() returned 1, before t->was
+ * = t->down); returns the line tapped, or -1. *redraw is set when the
+ * list looks different. */
+static __attribute__((unused)) int ui_list_touch(struct ui_list *l, const struct ui_touch *t, int *redraw)
+{
+	int tapped = -1;
+
+	if (t->down && !t->was) {
+		l->down_y = t->y;
+		l->scroll0 = l->scroll;
+		l->drag = 0;
+		l->pressed = ui_list_at(l, t->y);
+		*redraw = 1;
+	} else if (t->down && !l->drag && abs(t->y - l->down_y) > UI_DRAG) {
+		l->drag = 1;
+		l->pressed = -1;
+		*redraw = 1;
+	}
+	if (t->down && l->drag && l->scroll != l->scroll0 - (t->y - l->down_y)) {
+		l->scroll = l->scroll0 - (t->y - l->down_y);
+		ui_list_fix(l);
+		*redraw = 1;
+	}
+	if (!t->down && t->was) {
+		if (!l->drag && l->pressed >= 0 && ui_list_at(l, t->y) == l->pressed)
+			tapped = l->sel = l->pressed;
+		l->pressed = -1;
+		*redraw = 1;
+	}
+	return tapped;
+}
+
+/* feeds a key event; returns the line to open (Play/pause), or -1 */
+static __attribute__((unused)) int ui_list_key(struct ui_list *l, const struct input_event *e, int *redraw)
+{
+	if (e->type != EV_KEY || !e->value || !l->n)
+		return -1;
+	if (e->code == KEY_VOLUMEUP || e->code == KEY_VOLUMEDOWN) {
+		int to = l->sel + (e->code == KEY_VOLUMEUP ? -1 : 1);
+
+		if (to >= 0 && to < l->n) {
+			l->sel = to;
+			ui_list_show(l);
+			*redraw = 1;
+		}
+	} else if (e->code == KEY_PLAYPAUSE && e->value == 1) {
+		return l->sel;
+	}
+	return -1;
+}
+
+static __attribute__((unused)) int ui_list_first(const struct ui_list *l)
+{
+	return l->scroll / UI_ROW_H;
+}
+
+static __attribute__((unused)) int ui_list_y(const struct ui_list *l, int i)
+{
+	return l->y0 + i * UI_ROW_H - l->scroll;
+}
+
+/* a line's background: returns 1 when it is highlighted (or pressed) */
+static __attribute__((unused)) int ui_list_row(const struct ui_list *l, int i, int y)
+{
+	if (i == l->pressed || i == l->sel) {
+		ui_rect(0, y, VW, UI_ROW_H, i == l->pressed ? UI_PRESS : UI_SEL);
+		return 1;
+	}
+	ui_rect(8, y + UI_ROW_H - 1, VW - 16, 1, UI_LINE);
+	return 0;
+}
+
+/* a thin bar on the right when the list is longer than its band */
+static __attribute__((unused)) void ui_list_bar(const struct ui_list *l)
+{
+	int h = l->y1 - l->y0, m = ui_list_max(l), bh;
+
+	if (!m)
+		return;
+	bh = h * h / (l->n * UI_ROW_H);
+	ui_rect(VW - 4, l->y0 + (h - bh) * l->scroll / m, 3, bh, 0xff484f58u);
+}
 #endif

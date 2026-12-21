@@ -8,9 +8,10 @@
  *     Sound adds the headphone sound ("bt audio on/off", its programs are
  *     only unpacked into RAM while it is on), Scan looks for devices for
  *     8 s, a tap on a found device pairs with it and connects (or
- *     connects / disconnects a paired one). Up to three devices are
+ *     connects / disconnects a paired one). Up to eight devices are
  *     listed, connected and paired ones first.
- * Home goes back.
+ * Everything is one vertical list (initramfs/ui.h, ui_list): a tap, or
+ * Volume + / - then Play/pause, works the line. Home goes back.
  */
 #include <errno.h>
 #include <poll.h>
@@ -26,12 +27,6 @@
 #define C_ON     0xff2ea043u
 #define C_OFF    0xff484f58u
 #define C_NOTE   0xffffd040u
-
-/* the switch */
-#define SW_X 336
-#define SW_Y 44
-#define SW_W 80
-#define SW_H 36
 
 static volatile sig_atomic_t paused, resumed;
 static char status[96] = "", note[96] = "";
@@ -86,14 +81,7 @@ static int usbserial(const char *arg, char *out, size_t n)
 }
 
 /* ---- Bluetooth ---- */
-#define BT_SW_Y 108
-#define SCAN_X 252
-#define SCAN_W 72
-#define SND_X  172
-#define SND_W  72
-#define ROW_Y 150
-#define ROW_H 22
-#define ROWS 3
+#define ROWS 8
 
 struct btdev {
 	char addr[18], name[40];
@@ -158,14 +146,37 @@ static int is_on(void)
 	return !strncmp(status, "usbserial: on", 13);
 }
 
-static void sw(int x, int y, int on, int busy)
+/* the lines of the list: what each one is */
+enum { R_USB, R_BT, R_SND, R_SCAN, R_DEV };
+#define LIST_Y 24
+#define LIST_B 224		/* the last line of the screen is for notes */
+static int items[R_DEV + ROWS];
+static struct ui_list list = { 0, 0, 0, -1, LIST_Y, LIST_B, 0, 0, 0 };
+
+static void build_items(void)
 {
-	ui_round(x, y, SW_W, SW_H, SW_H / 2, busy ? C_DIM : (on ? C_ON : C_OFF));
-	ui_round(on ? x + SW_W - SW_H + 4 : x + 4, y + 4, SW_H - 8, SW_H - 8, (SW_H - 8) / 2,
-		 0xffffffffu);
+	list.n = 0;
+	items[list.n++] = R_USB;
+	items[list.n++] = R_BT;
+	if (bt_is_on()) {
+		items[list.n++] = R_SND;
+		items[list.n++] = R_SCAN;
+		for (int i = 0; i < ndevs; i++)
+			items[list.n++] = R_DEV + i;
+	}
+	ui_list_fix(&list);
 }
 
-/* busy: 0, or which control is working (1 USB, 2 Bluetooth) */
+/* a small on / off switch at the right of a line */
+static void sw(int y, int on, int busy)
+{
+	int x = VW - 60, w = 44, h = 24;
+
+	ui_round(x, y + 8, w, h, h / 2, busy ? C_DIM : (on ? C_ON : C_OFF));
+	ui_round(on ? x + w - h + 3 : x + 3, y + 11, h - 6, h - 6, (h - 6) / 2, 0xffffffffu);
+}
+
+/* busy: -1, or the line that is working */
 static void draw(int busy)
 {
 	int on = is_on(), bon = bt_is_on();
@@ -174,51 +185,58 @@ static void draw(int busy)
 
 	if (paused)
 		return;
+	build_items();
 	ui_rect(0, 0, VW, VH, C_BG);
-	ui_rect(0, 0, VW, 24, C_BAR);
-	ui_text(8, 8, "Settings", 1, C_TEXT, 0);
-	ui_text(VW - 8 - ui_text_w("Hold Power 1 s: back", 1), 8, "Hold Power 1 s: back", 1, C_DIM, 0);
+	for (int i = ui_list_first(&list), y; i < list.n && (y = ui_list_y(&list, i)) < LIST_B; i++) {
+		int k = items[i], hi = ui_list_row(&list, i, y), b = busy == i;
+		uint32_t dim = hi ? 0xffe0e0e0u : C_DIM;
+		const char *name = "", *sub = "";
 
-	/* USB serial console */
-	ui_round(8, 30, VW - 16, 68, 10, C_CARD);
-	ui_text(20, 40, "USB serial console", 2, C_TEXT, 0);
-	ui_text(20, 62, s, 1, on ? C_ON : C_DIM, 300);
-	ui_text(20, 78, "Dock cable: serial port on the Mac.", 1, C_DIM, 300);
-	sw(SW_X, SW_Y, on, busy == 1);
-	ui_text_c(SW_X + SW_W / 2, SW_Y + SW_H + 6, busy == 1 ? "wait" : (on ? "On" : "Off"), 1, C_TEXT);
+		if (k == R_USB) {
+			name = "Console USB";
+			sub = b ? "patience..." : s;
+			sw(y, on, b);
+		} else if (k == R_BT) {
+			name = "Bluetooth";
+			sub = b ? "en cours..." : bs;
+			sw(y, bon, b);
+		} else if (k == R_SND) {
+			name = "Son (casque)";
+			sub = b ? "en cours..." : "plus de mémoire";
+			sw(y, bt_audio_on(), b);
+		} else if (k == R_SCAN) {
+			name = "Rechercher";
+			sub = b ? "recherche, 8 s..." : "appareils proches, 8 s";
+			ui_glyph(VW - 22, y + 16, 0x10, 1, dim);
+		} else {
+			struct btdev *d = &devs[k - R_DEV];
+			const char *act = d->connected ? "Déconnecter" : (d->paired ? "Connecter" : "Associer");
 
-	/* Bluetooth headphones */
-	ui_round(8, 102, VW - 16, 120, 10, C_CARD);
-	ui_text(20, 110, "Bluetooth", 2, C_TEXT, 0);
-	ui_text(20, 132, busy == 2 ? "working..." : bs, 1, bon ? C_ON : C_DIM, (bon ? SND_X : SCAN_X) - 28);
-	sw(SW_X, BT_SW_Y, bon, busy == 2);
-	if (bon) {
-		int aon = bt_audio_on();
-
-		ui_round(SND_X, BT_SW_Y, SND_W, SW_H, 8, busy == 2 ? C_DIM : (aon ? C_ON : C_OFF));
-		ui_text_c(SND_X + SND_W / 2, BT_SW_Y + 14, aon ? "Sound on" : "Sound", 1, C_TEXT);
-		ui_round(SCAN_X, BT_SW_Y, SCAN_W, SW_H, 8, busy == 2 ? C_DIM : C_OFF);
-		ui_text_c(SCAN_X + SCAN_W / 2, BT_SW_Y + 14, "Scan", 1, C_TEXT);
-		for (int i = 0; i < ndevs; i++) {
-			const char *act = devs[i].connected ? "Disconnect" : (devs[i].paired ? "Connect" : "Pair");
-			int y = ROW_Y + i * (ROW_H + 1);
-
-			ui_round(16, y, VW - 32, ROW_H, 6, devs[i].connected ? 0xff1f3a2au : C_BAR);
-			/* name (up to 16 characters), address, action: 8 px each,
-			 * so "Disconnect" (80 px) never overlaps the address */
-			ui_text(24, y + 7, devs[i].name, 1, C_TEXT, 128);
-			ui_text(160, y + 7, devs[i].addr, 1, C_DIM, 0);
-			ui_text(VW - 24 - ui_text_w(act, 1), y + 7, act, 1, devs[i].connected ? C_ON : C_NOTE, 0);
+			name = d->name;
+			sub = b ? "en cours..." : d->addr;
+			ui_text(VW - 16 - ui_text_w(act, 1), y + 16, act, 1,
+				hi ? C_TEXT : d->connected ? C_ON : C_NOTE, 0);
 		}
-		if (!ndevs)
-			ui_text(24, ROW_Y + 7, aon ? "Tap Scan, with the headphones in pairing mode."
-						 : "Sound: only for headphones (more memory).", 1, C_DIM, 0);
-	} else {
-		ui_text(20, 150, "Off. Links to a PC need it on.", 1, C_DIM, 392);
-		ui_text(20, 162, "Sound for headphones: the Sound button,", 1, C_DIM, 392);
-		ui_text(20, 174, "once it is on. Untested on a real iPod.", 1, C_DIM, 392);
-		ui_text(20, 186, "Pairings are kept in RAM only (gone at restart).", 1, C_DIM, 392);
+		ui_text(16, y + 5, name, 2, C_TEXT, VW - 16 - 112);
+		ui_text(16, y + 26, sub, 1, k == R_BT && bon && !b ? (hi ? C_TEXT : C_ON) : dim, VW - 16 - 112);
 	}
+	ui_list_bar(&list);
+	if (list.n * UI_ROW_H - list.scroll < LIST_B - LIST_Y - 40) {
+		int y = LIST_Y + list.n * UI_ROW_H - list.scroll + 10;
+
+		if (!bon) {
+			ui_text(16, y, "Éteint. Le lien avec un PC en a besoin.", 1, C_DIM, VW - 32);
+			ui_text(16, y + 12, "Une fois allumé : Son, pour un casque.", 1, C_DIM, VW - 32);
+			ui_text(16, y + 24, "Associations gardées en mémoire vive seulement.", 1, C_DIM, VW - 32);
+		} else if (!ndevs) {
+			ui_text(16, y, bt_audio_on() ? "Rechercher, casque en mode association."
+						 : "Son : seulement pour un casque.", 1, C_DIM, VW - 32);
+		}
+	}
+	ui_rect(0, 0, VW, LIST_Y, C_BAR);
+	ui_text(8, 8, "Réglages", 1, C_TEXT, 0);
+	ui_text(VW - 8 - ui_text_w("Home : retour", 1), 8, "Home : retour", 1, C_DIM, 0);
+	ui_rect(0, LIST_B, VW, VH - LIST_B, C_BG);
 	if (bt_note[0] || note[0]) {
 		const char *n = bt_note[0] ? bt_note : note;
 
@@ -226,32 +244,9 @@ static void draw(int busy)
 			n += 11;
 		else if (!strncmp(n, "bt: ", 4))
 			n += 4;
-		ui_text(12, VH - 14, n, 1, C_NOTE, VW - 24);
+		ui_text(12, VH - 12, n, 1, C_NOTE, VW - 24);
 	}
 	ui_flush();
-}
-
-/* what a tap at x, y hits: 0 nothing, 1 USB switch, 2 Bluetooth switch,
- * 3 Scan, 4.. device rows, 20 Sound */
-static int hit(int x, int y)
-{
-	if (x >= SW_X - 16 && x < SW_X + SW_W + 16 && y >= SW_Y - 12 && y < SW_Y + SW_H + 14)
-		return 1;
-	if (x >= SW_X - 8 && x < SW_X + SW_W + 16 && y >= BT_SW_Y - 4 && y < BT_SW_Y + SW_H + 4)
-		return 2;
-	if (!bt_is_on())
-		return 0;
-	if (x >= SCAN_X && x < SCAN_X + SCAN_W && y >= BT_SW_Y - 4 && y < BT_SW_Y + SW_H + 4)
-		return 3;
-	if (x >= SND_X && x < SND_X + SND_W && y >= BT_SW_Y - 4 && y < BT_SW_Y + SW_H + 4)
-		return 20;
-	for (int i = 0; i < ndevs; i++) {
-		int ry = ROW_Y + i * (ROW_H + 1);
-
-		if (x >= 16 && x < VW - 16 && y >= ry && y < ry + ROW_H)
-			return 4 + i;
-	}
-	return 0;
 }
 
 static void bt_action(int what)
@@ -259,14 +254,14 @@ static void bt_action(int what)
 	char arg[64];
 
 	bt_note[0] = note[0] = 0;
-	if (what == 2) {
+	if (what == R_BT) {
 		run("bt", bt_is_on() ? "off" : "on", bt_note, sizeof(bt_note));
-	} else if (what == 3) {
+	} else if (what == R_SCAN) {
 		run("bt", "scan 8", bt_note, sizeof(bt_note));
-	} else if (what == 20) {
+	} else if (what == R_SND) {
 		run("bt", bt_audio_on() ? "audio off" : "audio on", bt_note, sizeof(bt_note));
 	} else {
-		struct btdev *d = &devs[what - 4];
+		struct btdev *d = &devs[what - R_DEV];
 
 		snprintf(arg, sizeof(arg), "%s %s",
 			 d->connected ? "disconnect" : (d->paired ? "connect" : "pair"), d->addr);
@@ -279,7 +274,7 @@ int main(void)
 {
 	struct ui_touch t = { 0 };
 	unsigned long last;
-	int ts, bt, tty, down_on = 0, ticks = 0;
+	int ts, bt, tty, ticks = 0;
 	FILE *f;
 
 	if (ui_open() < 0 || (ts = ui_input("touch")) < 0) {
@@ -301,62 +296,68 @@ int main(void)
 	bt_refresh();
 	printf("settings: ready\n");
 	fflush(stdout);
-	draw(0);
+	draw(-1);
 	last = ui_ms();
 	for (;;) {
 		struct pollfd p[2] = { { ts, POLLIN, 0 }, { bt, POLLIN, 0 } };
 		struct input_event e;
-		int tap = 0;
+		int tap = -1, redraw = 0;
 
 		poll(p, bt >= 0 ? 2 : 1, 1000);
 		if (resumed) {
 			resumed = 0;
 			ui_drain(ts);
 			ui_drain(bt);
-			draw(0);
+			draw(-1);
 			continue;
 		}
-		while (bt >= 0 && read(bt, &e, sizeof(e)) == sizeof(e))
-			if (!paused && e.type == EV_KEY && e.value == 1 && e.code == KEY_HOME) {
+		while (bt >= 0 && read(bt, &e, sizeof(e)) == sizeof(e)) {
+			int i;
+
+			if (paused)
+				continue;
+			if (e.type == EV_KEY && e.value == 1 && e.code == KEY_HOME) {
 				printf("settings: back\n");
 				return 0;
 			}
+			if ((i = ui_list_key(&list, &e, &redraw)) >= 0)
+				tap = i;
+		}
 		while (read(ts, &e, sizeof(e)) == sizeof(e)) {
-			int in;
+			int i;
 
 			if (!ui_touch_event(&t, &e) || paused)
 				continue;
-			in = hit(t.x, t.y);
-			if (t.down && !t.was)
-				down_on = in;
-			else if (!t.down && t.was && down_on && in == down_on)
-				tap = in;
+			if ((i = ui_list_touch(&list, &t, &redraw)) >= 0)
+				tap = i;
 			t.was = t.down;
 		}
 		if (paused)
 			continue;
-		if (tap == 1) {
-			draw(1);
+		if (tap >= 0 && items[tap] == R_USB) {
+			draw(tap);
 			bt_note[0] = 0;
 			usbserial(is_on() ? "off" : "on", note, sizeof(note));
 			usbserial("status", status, sizeof(status));
 			ui_drain(ts);
 			t.was = t.down = 0;
-			draw(0);
+			draw(-1);
 			last = ui_ms();
-		} else if (tap >= 2) {
-			draw(2);
-			bt_action(tap);
+		} else if (tap >= 0) {
+			draw(tap);
+			bt_action(items[tap]);
 			ui_drain(ts);
 			t.was = t.down = 0;
-			draw(0);
+			draw(-1);
 			last = ui_ms();
 		} else if (ui_ms() - last >= 1000) {
 			usbserial("status", status, sizeof(status));
 			if (++ticks % 3 == 0 || bt_is_on())
 				bt_refresh();
-			draw(0);
+			draw(-1);
 			last = ui_ms();
+		} else if (redraw) {
+			draw(-1);
 		}
 	}
 }

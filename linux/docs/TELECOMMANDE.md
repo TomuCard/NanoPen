@@ -26,7 +26,7 @@ ne demande ni de recompiler ni de recopier quoi que ce soit sur l'iPod.
 
    Laisse-le tourner. Il appelle l'iPod toutes les 3 secondes.
 
-2. Sur l'iPod : tuile Linux, page 2, **Télécom.** Le Bluetooth s'allume s'il
+2. Sur l'iPod : tuile Linux, puis **Télécom.** dans la liste de l'accueil Le Bluetooth s'allume s'il
    est éteint (une minute au plus la première fois), puis l'écran attend le PC.
    Les boutons apparaissent en moins de dix secondes.
 
@@ -40,8 +40,8 @@ ne demande ni de recompiler ni de recopier quoi que ce soit sur l'iPod.
    | `Nom : inconnu du PC` | ce nom n'est pas dans la liste du PC |
    | `Nom : pas de PC, rien envoyé` | le canal est fermé |
 
-Plus de six boutons : glisse le doigt, ou Volume + / −, pour les pages
-suivantes. **Home** revient à l'accueil ; le PC se remet alors à appeler, et
+Les boutons sont une liste verticale : touche une ligne, ou descends avec
+Volume − et envoie avec Lecture/pause. Au-delà de cinq, la liste défile au doigt. **Home** revient à l'accueil ; le PC se remet alors à appeler, et
 les boutons reviennent dès que tu rouvres l'app.
 
 Si l'écran d'attente de l'iPod affiche une adresse autre que
@@ -65,7 +65,7 @@ COMMANDS = {
 ```
 
 - La clé est le texte du bouton ; l'ordre du dictionnaire est l'ordre à
-  l'écran, six par page, **24 boutons au plus**.
+  l'écran, du haut vers le bas, **24 boutons au plus**.
 - La valeur est la commande, **un mot par élément** de la liste. Elle n'est
   pas passée à un shell : pour un `|`, un `&&` ou une redirection, écris
   `["sh", "-c", "commande1 && commande2"]`.

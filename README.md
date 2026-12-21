@@ -39,6 +39,7 @@ Sommaire : [état](#état) · [ce qu'il faut](#0-ce-quil-faut) ·
 | Bluetooth allumé au démarrage, sans le son | 🔧 code écrit, **pas encore essayé sur l'iPod** |
 | Bouton « Sound » dans Réglages pour le son vers un casque | 🔧 code écrit, **pas encore essayé sur l'iPod** |
 | Port série Bluetooth pour un téléphone (tuile Mobile) | 🔧 code écrit, **pas encore essayé** (ni iPod, ni téléphone) |
+| Télécommande de la musique du téléphone (tuile Musique, AVRCP) | 🔧 code écrit, testé contre un faux BlueZ, **pas encore essayé** (ni iPod, ni téléphone) : [MUSIQUE.md](linux/docs/MUSIQUE.md) |
 
 ## 0. Ce qu'il faut
 
@@ -95,7 +96,8 @@ make && make copy         # les valeurs partent dans linux.bin
 |---|---|---|
 | `NANOPEN_BT_NAME` | `iPod nano` | le nom que voient le téléphone et le PC (32 caractères au plus, sans apostrophe) |
 | `NANOPEN_BT_PIN` | `0000` | le code donné à un appareil qui en demande un (tuile Mobile), 4 à 16 chiffres |
-| `NANOPEN_BT_VISIBLE` | `180` | les secondes de visibilité à l'ouverture de la tuile Mobile (0 : tant qu'elle est ouverte) |
+| `NANOPEN_BT_VISIBLE` | `180` | les secondes de visibilité à l'ouverture des tuiles Mobile et Musique (0 : tant qu'elle est ouverte) |
+| `NANOPEN_PHONE` | vide | l'adresse du téléphone que pilote la tuile Musique (elle l'affiche à la première association) ; vide : la tuile rend l'iPod visible |
 
 Sans `.env`, ce sont les valeurs par défaut. `make` refuse une valeur
 invalide en disant laquelle. `.env` reste hors du dépôt (`.gitignore`). Sur
@@ -156,6 +158,14 @@ téléphone envoie n'est exécuté, c'est seulement affiché. Dans le Shell :
 
 Un iPhone ne marchera pas : iOS ne laisse pas les applis utiliser le port
 série Bluetooth classique.
+
+### Piloter la musique du téléphone
+
+Tuile **Musique** (page 2 de l'accueil) : titre, artiste et avancement du
+morceau que joue le téléphone ; lecture/pause, suivant, précédent au toucher
+ou aux boutons de l'iPod, Volume +/− pour celui du téléphone. Le son reste sur
+le téléphone. Association, test et dépannage :
+[linux/docs/MUSIQUE.md](linux/docs/MUSIQUE.md).
 
 ### Le son vers un casque, seulement si tu en as besoin
 
@@ -247,7 +257,10 @@ iTunes/Finder.
 | `linux/bt/btserial.c`, `linux/perso/scripts/bt-phone`, tuile Mobile | le port série pour un téléphone : un agent d'association qui accepte tout, le service SPP sur le canal RFCOMM 1, le texte dans les deux sens. Le même programme fait `btscan` (une seule copie de libdbus) |
 | `linux/.env.example`, `linux/Makefile` | le nom, le PIN et la visibilité dans `.env`, copiés en `/etc/nanopen.env` sur l'iPod ; `bt on` donne le nom à l'adaptateur |
 | `linux/kernel/nano7.config` | `CONFIG_BT_RFCOMM=y` (sockets seulement, sans `/dev/rfcomm`) : +20 Ko pour `linux.bin` |
-| `linux/perso/home.c` | sans les tuiles Musique et Chat : Shell, Réglages, Test BT, Lien PC, Télécom. tiennent sur une page |
+| `linux/perso/home.c` | sans les tuiles Musique (le lecteur local) et Chat ; en plus la tuile Musique qui pilote le téléphone (page 2, avec Télécom.) |
+| `linux/bt/btmedia.c`, `linux/perso/apps/musique.c` | la télécommande de la musique du téléphone : `btmedia` (un nom de plus du programme `btserial`, donc sans nouvelle bibliothèque) ouvre la liaison AVRCP par bluetoothd ; la tuile affiche titre, artiste, avancement et envoie lecture/pause, suivant, précédent, volume. `NANOPEN_PHONE` dans `.env` |
+| `linux/bt/bt` | un seul `bt on` à la fois : une tuile ouverte pendant la mise en route du démarrage l'attend au lieu de rallumer la puce |
+| `linux/bt/main.conf` | `Experimental = true`, pour `ConnectDevice` (joindre le téléphone de `.env` sans recherche) |
 | `linux/Makefile` | un seul `linux.bin` (`build/linux.bin`) au lieu du bundle de base plus la couche perso |
 | `linux/initramfs/files.list`, `linux/bt/bt.mk` | sans les programmes enlevés ni leurs tests |
 
@@ -270,7 +283,8 @@ d'identifiant `hb.ios`. C'est donc elle qui doit savoir démarrer Linux.
   démarre toujours sur Linux, c'est un iPod qu'il faut penser à éteindre.
 - Le détail : [linux/docs/BLUETOOTH.md](linux/docs/BLUETOOTH.md),
   [linux/docs/APPS.md](linux/docs/APPS.md) (écrire une app),
-  [linux/docs/TELECOMMANDE.md](linux/docs/TELECOMMANDE.md). Ces documents
+  [linux/docs/TELECOMMANDE.md](linux/docs/TELECOMMANDE.md),
+  [linux/docs/MUSIQUE.md](linux/docs/MUSIQUE.md). Les trois premiers
   viennent d'OSoniPodNano-perso : ils citent parfois des tuiles ou des
   commandes (`make perso`, Musique, Chat) qui ne sont plus dans NanoPen.
 

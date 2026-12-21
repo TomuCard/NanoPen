@@ -64,7 +64,7 @@ static void draw(void)
 		if (state == STARTING)
 			ui_text_wrap_c(VW / 2, 140, "Mise en route, 1 minute au plus.", 1, C_DIM, VW - 16, 2);
 		if (state == NO_BT)
-			ui_text_c(VW / 2, 140, "Voir la tuile Test BT.", 1, C_DIM);
+			ui_text_c(VW / 2, 140, "Voir Outils, Test BT.", 1, C_DIM);
 		if (state == WAITING) {
 			ui_text_wrap_c(VW / 2, 140, "Sur le PC, dans le dossier du projet :", 1, C_DIM, VW - 16, 2);
 			/* the command, cut where it reads well: 28 letters a line */

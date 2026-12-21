@@ -85,7 +85,7 @@ directement sur le nouveau Linux ; sinon icône **Linux**.
 ## Tester (environ 5 minutes)
 
 1. **Bluetooth.** Accueil Linux, attends une minute (il s'allume au
-   démarrage). Tuile **Réglages** : Bluetooth sur « on ». Sinon tuile
+   démarrage). Tuile **Réglages** : Bluetooth sur « on ». Sinon **Outils**,
    **Test BT**.
 2. **La tuile.** Dans la liste de l'accueil, la ligne **Musique** (toucher,
    ou Volume +/− puis Play/Pause). L'écran « Associe ton téléphone » s'affiche : l'iPod est
@@ -141,7 +141,7 @@ téléphone non. Deux façons de faire :
 | Écran | Sens | Quoi faire |
 |---|---|---|
 | Bluetooth... | le Bluetooth s'allume (une minute au plus) | attendre |
-| Pas de Bluetooth | `bt on` a échoué, ou `btmedia` s'est arrêté | tuile Test BT |
+| Pas de Bluetooth | `bt on` a échoué, ou `btmedia` s'est arrêté | Outils, Test BT |
 | Associe ton téléphone | aucun téléphone connu, l'iPod est visible | étape 3 |
 | Association... | l'iPod demande l'association au téléphone | accepter sur le téléphone |
 | Connexion... | ouverture de la liaison AVRCP | attendre ; Bluetooth du téléphone allumé, à portée |

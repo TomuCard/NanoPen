@@ -214,7 +214,7 @@ static void draw_waiting(void)
 		break;
 	case NO_BT:
 		big = "Pas de Bluetooth";
-		l1 = "Voir la tuile Test BT.";
+		l1 = "Voir Outils, Test BT.";
 		break;
 	case NOPHONE:
 		big = "Associe ton téléphone";

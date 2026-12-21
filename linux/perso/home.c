@@ -15,6 +15,8 @@
  * launcher does). Dragging the finger up or down scrolls the list.
  * Buttons: Volume + and - move the highlight up and down (held, it
  * repeats), Play/pause opens the highlighted line.
+ * "Outils" opens a second list, tools[] (the Bluetooth checks and links,
+ * used less often); Home or its "Retour" line goes back.
  * Like launcher and term, it stops drawing on SIGUSR1 and draws again on
  * SIGUSR2 (/tmp/term.pid), so a program started from the serial shell can
  * use the screen.
@@ -40,7 +42,7 @@ struct tile {
 	const char *name, *hint;
 	unsigned char icon;	/* a character of the 8x8 font (code page 437) */
 	uint32_t colour;
-	const char *const argv[6];
+	const char *const argv[6];	/* { NULL }: a line that changes list */
 };
 
 /* One line each, in this order. The name is drawn 16 pixels a letter (11
@@ -48,6 +50,16 @@ struct tile {
 static const struct tile tiles[] = {
 	{ "Shell", "commandes", '>', 0xff2d6a4fu, { "term", NULL } },
 	{ "Réglages", "USB, Bluetooth", 0x0f, 0xff57606au, { "settings", NULL } },
+	/* a remote for the music of a phone (AVRCP; bt/btmedia.c), sound on the phone */
+	{ "Musique", "du téléphone", 0x0e, 0xff1db954u, { "/apps/musique", NULL } },
+	/* buttons that perso/pc/telecommande.py sends, to start things on a computer */
+	{ "Télécom.", "boutons du PC", 0x0a, 0xffbf3989u, { "/apps/telecommande", NULL } },
+	{ "Outils", "Test BT, Lien PC...", '+', 0xff6e7781u, { NULL } },
+};
+
+/* the second list, behind "Outils" */
+static const struct tile tools[] = {
+	{ "Retour", "à l'accueil", 0x11, 0xff484f58u, { NULL } },
 	/* perso/scripts/bt-test: Bluetooth on, a short search, the kernel's lines */
 	{ "Test BT", "mise en route", 0x1d, 0xff0969dau,
 	  { "term", "sh", "-c", "bt-test; printf '\\nPlay ou Home : retour\\n'; read x", NULL } },
@@ -57,19 +69,34 @@ static const struct tile tiles[] = {
 	/* perso/scripts/bt-phone: a Bluetooth serial port for a terminal app on a phone */
 	{ "Mobile", "téléphone", 0x12, 0xff8250dfu,
 	  { "term", "sh", "-c", "bt-phone; printf '\\nPlay ou Home : retour\\n'; read x", NULL } },
-	/* a remote for the music of a phone (AVRCP; bt/btmedia.c), sound on the phone */
-	{ "Musique", "du téléphone", 0x0e, 0xff1db954u, { "/apps/musique", NULL } },
-	/* buttons that perso/pc/telecommande.py sends, to start things on a computer */
-	{ "Télécom.", "boutons du PC", 0x0a, 0xffbf3989u, { "/apps/telecommande", NULL } },
 };
 #define NT (int)(sizeof(tiles) / sizeof(tiles[0]))
+#define NO (int)(sizeof(tools) / sizeof(tools[0]))
 
 #define LIST_Y    24		/* below the top bar */
 #define LIST_B    (VH - 36)	/* above the two lines of help; eight lines */
 
 static volatile sig_atomic_t paused, resumed;
 static struct ui_list list = { NT, 0, 0, -1, LIST_Y, LIST_B, 0, 0, 0 };
+static struct ui_list home_list;	/* the home list, kept while in tools[] */
+static const struct tile *cur = tiles;	/* the list shown: tiles or tools */
 static unsigned long start_s;
+
+/* to tools[] and back; the home list keeps its place */
+static void show_tools(int on)
+{
+	if (on && cur == tiles) {
+		home_list = list;
+		list = (struct ui_list){ NO, 1, 0, -1, LIST_Y, LIST_B, 0, 0, 0 };
+		cur = tools;
+	} else if (!on && cur == tools) {
+		list = home_list;
+		list.pressed = -1;
+		cur = tiles;
+	}
+	printf("home: %s\n", on ? "tools" : "home list");
+	fflush(stdout);
+}
 
 static void on_sig(int s)
 {
@@ -108,18 +135,19 @@ static void draw(void)
 		fclose(f);
 	}
 	ui_rect(0, 0, VW, VH, C_BG);
-	for (int i = ui_list_first(&list), y; i < NT && (y = ui_list_y(&list, i)) < LIST_B; i++) {
+	for (int i = ui_list_first(&list), y; i < list.n && (y = ui_list_y(&list, i)) < LIST_B; i++) {
 		int hi = ui_list_row(&list, i, y);
 
-		ui_round(8, y + 7, 30, 30, 7, tiles[i].colour);
-		ui_glyph(11, y + 10, tiles[i].icon, 3, 0xffffffffu);
-		ui_text(48, y + 7, tiles[i].name, 2, C_TEXT, VW - 48 - 24);
-		ui_text(48, y + 28, tiles[i].hint, 1, hi ? 0xffe0e0e0u : C_DIM, VW - 48 - 24);
-		ui_glyph(VW - 18, y + 18, 0x10, 1, hi ? C_TEXT : C_DIM);	/* a small arrow */
+		ui_round(8, y + 7, 30, 30, 7, cur[i].colour);
+		ui_glyph(11, y + 10, cur[i].icon, 3, 0xffffffffu);
+		ui_text(48, y + 7, cur[i].name, 2, C_TEXT, VW - 48 - 24);
+		ui_text(48, y + 28, cur[i].hint, 1, hi ? 0xffe0e0e0u : C_DIM, VW - 48 - 24);
+		if (cur[i].argv[0] || cur == tiles)	/* a small arrow, not on "Retour" */
+			ui_glyph(VW - 18, y + 18, 0x10, 1, hi ? C_TEXT : C_DIM);
 	}
 	ui_list_bar(&list);
 	ui_rect(0, 0, VW, LIST_Y, C_BAR);
-	ui_text(8, 8, TITLE, 1, C_TEXT, 0);
+	ui_text(8, 8, cur == tools ? "Outils" : TITLE, 1, C_TEXT, 0);
 	/* right to left: Bluetooth (only where the bundle has it), memory, time */
 	x = VW - 8;
 	if (stat("/bin/bt", &st) == 0) {
@@ -132,7 +160,8 @@ static void draw(void)
 	snprintf(line, sizeof(line), "%lu:%02lu  %s", up / 60, up % 60, mem);
 	ui_text(x - ui_text_w(line, 1), 8, line, 1, C_DIM, 0);
 	ui_rect(0, LIST_B, VW, VH - LIST_B, C_BG);
-	ui_text_c(VW / 2, VH - 30, "Power 1 s : retour ici", 1, C_DIM);
+	ui_text_c(VW / 2, VH - 30, cur == tools ? "Home : retour à l'accueil" : "Power 1 s : retour ici", 1,
+		  C_DIM);
 	ui_text_c(VW / 2, VH - 16, "Home 2 s : iPod", 1, C_DIM);
 	ui_flush();
 }
@@ -143,14 +172,14 @@ static void draw(void)
 #define BACK_HOLD_MS 1000
 #define BACK_KILL_MS 1500
 
-static void run(int i, int tty, int ts, int bt)
+static void run(const struct tile *tl, int tty, int ts, int bt)
 {
 	unsigned long power_at = 0, term_at = 0;
 	int killed = 0;
 	pid_t p;
 	int status;
 
-	printf("home: open %s\n", tiles[i].argv[0]);
+	printf("home: open %s\n", tl->argv[0]);
 	fflush(stdout);
 	ui_drain(bt);
 	p = fork();
@@ -159,7 +188,7 @@ static void run(int i, int tty, int ts, int bt)
 		signal(SIGUSR1, SIG_DFL);
 		signal(SIGUSR2, SIG_DFL);
 		setenv("TERM_HOME_EXITS", "1", 1);
-		execvp(tiles[i].argv[0], (char *const *)tiles[i].argv);
+		execvp(tl->argv[0], (char *const *)tl->argv);
 		_exit(127);
 	}
 	if (p > 0) {
@@ -178,7 +207,7 @@ static void run(int i, int tty, int ts, int bt)
 				power_at = e.value ? (ui_ms() ? ui_ms() : 1) : 0;
 			}
 			if (power_at && !term_at && ui_ms() - power_at >= BACK_HOLD_MS) {
-				printf("home: Power held, closing %s\n", tiles[i].argv[0]);
+				printf("home: Power held, closing %s\n", tl->argv[0]);
 				fflush(stdout);
 				kill(-p, SIGTERM);
 				kill(p, SIGTERM);
@@ -199,7 +228,7 @@ static void run(int i, int tty, int ts, int bt)
 	ui_drain(ts);
 	ui_drain(bt);
 	paused = 0;
-	printf("home: back from %s\n", tiles[i].argv[0]);
+	printf("home: back from %s\n", tl->argv[0]);
 	fflush(stdout);
 }
 
@@ -227,7 +256,7 @@ int main(void)
 	signal(SIGCHLD, SIG_DFL);
 	start_s = time(NULL);
 	own_screen();
-	printf("home: ready (%d entries)\n", NT);
+	printf("home: ready (%d entries, %d in Outils)\n", NT, NO - 1);
 	fflush(stdout);
 	draw();
 	for (;;) {
@@ -255,17 +284,25 @@ int main(void)
 		while (bt >= 0 && read(bt, &e, sizeof(e)) == sizeof(e)) {
 			if (paused)
 				continue;
+			if (e.type == EV_KEY && e.code == KEY_HOME && e.value == 1 && cur == tools) {
+				show_tools(0);	/* Home: out of Outils */
+				redraw = 1;
+				continue;
+			}
 			if ((i = ui_list_key(&list, &e, &redraw)) >= 0)
 				launch = i;
 		}
 		if (list.sel != was) {
-			printf("home: select %s\n", tiles[list.sel].name);
+			printf("home: select %s\n", cur[list.sel].name);
 			fflush(stdout);
 		}
 		if (paused)
 			continue;
-		if (launch >= 0) {
-			run(launch, tty, ts, bt);
+		if (launch >= 0 && !cur[launch].argv[0]) {	/* Outils, or Retour */
+			show_tools(cur == tiles);
+			redraw = 1;
+		} else if (launch >= 0) {
+			run(&cur[launch], tty, ts, bt);
 			t.was = t.down = 0;
 			redraw = 1;
 		}

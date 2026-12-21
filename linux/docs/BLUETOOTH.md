@@ -66,7 +66,7 @@ Le Bluetooth est **éteint à chaque démarrage** de Linux. Rien ne touche la pu
 tant qu'on ne l'allume pas, par l'un de ces moyens :
 
 - la tuile **Réglages**, interrupteur Bluetooth ;
-- les tuiles **Test BT**, **Lien PC** et **Télécom.**, qui l'allument si besoin ;
+- **Télécom.**, et **Test BT** et **Lien PC** (dans **Outils**), qui l'allument si besoin ;
 - `bt on` dans un shell, ou `system("bt on")` dans une app.
 
 Ce que fait `bt on` (`bt/bt`) :

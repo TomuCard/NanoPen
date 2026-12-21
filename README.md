@@ -131,7 +131,7 @@ contient alors `linux.bin` et `bcm2076b1_patchram.hcd`.
 
 Sur l'iPod : icône **Linux** → l'accueil Linux. Le Bluetooth s'allume tout seul
 en arrière-plan (moins d'une minute), **sans le son** : de quoi faire passer
-des messages et des données vers un PC, rien de plus. Tuile **Test BT** : elle doit finir par
+des messages et des données vers un PC, rien de plus. **Outils**, **Test BT** : il doit finir par
 `=> EN MARCHE` et trouver des appareils. Home tenu 2 secondes ramène à l'iPod.
 
 **N'arme le démarrage automatique que si tout ça marche** : un démarrage
@@ -140,7 +140,7 @@ voir plus bas).
 
 ### Échanger du texte avec un téléphone
 
-Tuile **Mobile** : l'iPod devient visible 3 minutes sous le nom « iPod nano »
+**Outils**, **Mobile** : l'iPod devient visible 3 minutes sous le nom « iPod nano »
 et ouvre un **port série Bluetooth** (RFCOMM, profil SPP), ce que lisent les
 applis de terminal Bluetooth (sur Android, par exemple « Serial Bluetooth
 Terminal »).
@@ -257,7 +257,7 @@ iTunes/Finder.
 | `linux/bt/btserial.c`, `linux/perso/scripts/bt-phone`, tuile Mobile | le port série pour un téléphone : un agent d'association qui accepte tout, le service SPP sur le canal RFCOMM 1, le texte dans les deux sens. Le même programme fait `btscan` (une seule copie de libdbus) |
 | `linux/.env.example`, `linux/Makefile` | le nom, le PIN et la visibilité dans `.env`, copiés en `/etc/nanopen.env` sur l'iPod ; `bt on` donne le nom à l'adaptateur |
 | `linux/kernel/nano7.config` | `CONFIG_BT_RFCOMM=y` (sockets seulement, sans `/dev/rfcomm`) : +20 Ko pour `linux.bin` |
-| `linux/perso/home.c` | sans les tuiles Musique (le lecteur local) et Chat : Shell, Réglages, Test BT, Lien PC, Mobile, Musique (la télécommande du téléphone), Télécom., en liste verticale |
+| `linux/perso/home.c` | sans les tuiles Musique (le lecteur local) et Chat : Shell, Réglages, Musique (la télécommande du téléphone), Télécom. et Outils (Test BT, Lien PC, Mobile), en liste verticale, iPod debout |
 | `linux/bt/btmedia.c`, `linux/perso/apps/musique.c` | la télécommande de la musique du téléphone : `btmedia` (un nom de plus du programme `btserial`, donc sans nouvelle bibliothèque) ouvre la liaison AVRCP par bluetoothd ; la tuile affiche titre, artiste, avancement et envoie lecture/pause, suivant, précédent, volume. `NANOPEN_PHONE` dans `.env` |
 | `linux/bt/bt` | un seul `bt on` à la fois : une tuile ouverte pendant la mise en route du démarrage l'attend au lieu de rallumer la puce |
 | `linux/bt/main.conf` | `Experimental = true`, pour `ConnectDevice` (joindre le téléphone de `.env` sans recherche) |

@@ -67,7 +67,7 @@ if [ -x /bin/bt ] && [ -f /mnt/ipod/iOS/bcm2076b1_patchram.hcd ] &&
     fi
 fi
 # The screen: the launcher (NanoPen home screen, perso/home.c: Shell,
-# Settings, Test BT, Lien PC, Telecom.).
+# Settings, Musique, Telecom., and Outils: Test BT, Lien PC, Mobile).
 # It is started again when it ends; after three quick failures the screen
 # gets term (the on-screen shell) the same way, and after three more the
 # text console, which shows the serial shell below.

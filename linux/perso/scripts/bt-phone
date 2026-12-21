@@ -19,7 +19,7 @@ case "$(bt status)" in
 *)
 	echo "Mise en route du Bluetooth (1 min au plus)..."
 	if ! bt on >/dev/null 2>&1; then
-		echo "=> ERREUR : pas de Bluetooth (voir la tuile Test BT)."
+		echo "=> ERREUR : pas de Bluetooth (voir Outils, Test BT)."
 		exit 1
 	fi ;;
 esac

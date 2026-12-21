@@ -67,7 +67,8 @@ dans l'émulateur, compte les appuis et revient à l'accueil avec Home.
    Le commentaire en tête du fichier décrit le modèle : remplace-le par ce
    que fait ton app.
 
-2. Ajoute sa tuile à la fin du tableau `tiles[]` de `perso/home.c` :
+2. Ajoute sa tuile au tableau `tiles[]` de `perso/home.c`, avant la ligne
+   « Outils » :
 
    ```c
    	{ "Essai", "ma 1re app", 0x03, 0xff9a6700u, { "/apps/essai", NULL } },
@@ -307,7 +308,13 @@ liste défile : glisse le doigt vers le haut ou le bas, ou déplace la
 surbrillance avec Volume + / − et ouvre avec Lecture/pause. Une barre fine, à
 droite, montre où on en est.
 
-**Retirer une app** : supprime sa ligne de `tiles[]`, et son fichier
+La dernière ligne, **Outils**, ouvre une seconde liste, `tools[]` (même
+format) : les outils Bluetooth dont on se sert moins (Test BT, Lien PC,
+Mobile). Une app peu utilisée peut y aller. Une ligne dont la commande est
+`{ NULL }` change de liste (« Outils », « Retour ») ; Home revient aussi à
+l'accueil.
+
+**Retirer une app** : supprime sa ligne de `tiles[]` (ou `tools[]`), et son fichier
 `perso/apps/NOM.c` si c'est une app de ce dépôt. Pour un programme du projet
 d'origine, ajoute son nom à `PERSO_DROP` dans `perso/perso.mk` : il n'est plus
 mis dans `linux.bin`. C'est le cas de `paint` (dessin au doigt) et de `story`

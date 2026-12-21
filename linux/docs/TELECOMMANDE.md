@@ -131,7 +131,7 @@ Le script du PC écrit chaque événement avec l'heure :
 | `bouton inconnu, rien lancé` | l'iPod affiche encore une ancienne liste : ferme et rouvre l'app. |
 
 Sur l'iPod, « Pas de Bluetooth » à la place de l'écran d'attente : la mise en
-route a échoué ; la tuile **Test BT** dit pourquoi.
+route a échoué ; **Outils**, **Test BT** dit pourquoi.
 
 ## Limites
 

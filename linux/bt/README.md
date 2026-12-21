@@ -27,7 +27,9 @@ until it is switched on (Settings tile, or `bt on`).
   PCRE2, zlib; all static (musl). Ours: `btpcm.c` (the sound: volume and
   ear-safety ceiling, below), `btaddr.c` (gives the chip the address iOS
   uses if it still has Broadcom's default), `btscan.c` (a scan that keeps
-  its D-Bus connection). btstack is not used (its licence does not allow
+  its D-Bus connection), `btserial.c` (a serial port for a phone) and
+  `btmedia.c` (the remote for a phone's music, AVRCP: `docs/MUSIQUE.md`);
+  these three are one program under three names, one copy of libdbus. btstack is not used (its licence does not allow
   this use). The programs, 7.6 MB, are one 1.6 MB xz file in the RAM disk
   (`bt.tar.xz`); `bt on` unpacks it into `/tmp/bt/bin` and `bt off`
   deletes that, so with Bluetooth off they cost 1.6 MB (Chat's 42M model

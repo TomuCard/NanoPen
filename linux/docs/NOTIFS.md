@@ -12,12 +12,13 @@ redémarrage les efface, et rien n'est écrit sur l'iPod.
   <img src="img/notifs-detail.png" width="240" alt="Une notification en entier">
 </p>
 
-> **État (21 décembre 2026) : côté iPod essayé sur le vrai iPod, depuis un PC
-> par Bluetooth (`perso/pc/notif.py`, 6 envois sur 7, le raté juste après un
-> redémarrage de `btnotif`) ; l'appli Android pas encore essayée sur le
-> téléphone.** Sur PC aussi : le décodage JSON, la liste des 20, la bannière
-> (60 vérifications), les règles de l'appli Android (6 tests) et la
-> construction de l'APK. Voir [ce qui reste à vérifier](#ce-qui-reste-à-vérifier).
+> **État : marche avec un téléphone Android, essayé le 21 décembre
+> 2026.** L'appli se relie à l'iPod ; la notification d'essai et celles d'une
+> vraie appli (Spotify) s'affichent en bannière et dans Notifs. Depuis un PC
+> par Bluetooth (`perso/pc/notif.py`) : 6 envois sur 7, le raté juste après
+> un redémarrage de `btnotif`. Sur PC : le décodage JSON, la liste des 20, la
+> bannière (60 vérifications), les règles de l'appli Android (6 tests). Voir
+> [ce qui reste à vérifier](#ce-qui-reste-à-vérifier).
 
 | Côté | Fichier | Rôle |
 |---|---|---|
@@ -248,9 +249,8 @@ fermé.
 
 ## Ce qui reste à vérifier
 
-1. Que l'appli trouve le service de l'iPod (son UUID, par SDP) et s'y relie
-   avec la clé d'association existante.
-2. La bannière sur le vrai écran : rien qui clignote, l'écran d'avant remis.
-3. La reconnexion après un Bluetooth coupé, et après un redémarrage de
+1. La reconnexion après un Bluetooth coupé, et après un redémarrage de
    l'iPod (étape 2 refaite).
-4. La bannière par-dessus chaque appli (Musique, Réglages, Shell).
+2. La bannière par-dessus chaque appli (Musique, Réglages, Shell).
+3. Le filtre sur plusieurs jours : les applis qui envoient trop, ou pas
+   assez.

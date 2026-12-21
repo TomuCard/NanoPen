@@ -41,7 +41,7 @@ Sommaire : [état](#état) · [ce qu'il faut](#0-ce-quil-faut) ·
 | Ligne « Son (casque) » dans Réglages pour le son vers un casque | 🔧 code écrit, **pas encore essayé sur l'iPod** |
 | Port série Bluetooth pour un téléphone (tuile Mobile) | 🔧 code écrit, **pas encore essayé** (ni iPod, ni téléphone) |
 | Télécommande de la musique du téléphone (tuile Musique, AVRCP et touches HID) | ✅ essayée le 21 décembre 2026 avec un téléphone Android : [MUSIQUE.md](linux/docs/MUSIQUE.md) |
-| Notifications du téléphone sur l'iPod (ligne Notifs, appli Android `android/`) | 🔧 code écrit, testé sur PC, **pas encore essayé** (ni iPod, ni téléphone) : [NOTIFS.md](linux/docs/NOTIFS.md) |
+| Notifications du téléphone sur l'iPod (ligne Notifs, appli Android `android/`) | ✅ essayées le 21 décembre 2026 avec un téléphone Android : [NOTIFS.md](linux/docs/NOTIFS.md) |
 
 ## 0. Ce qu'il faut
 

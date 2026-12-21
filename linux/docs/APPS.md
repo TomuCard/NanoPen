@@ -293,15 +293,21 @@ relâchement.
 | Bouton | `e.code` | Usage dans ce dépôt |
 |---|---|---|
 | Home | `KEY_HOME` | quitter l'app ; **tenu 1 s : l'accueil ferme l'app** |
-| Marche/veille | `KEY_POWER` | libre en appui court (le Shell : clavier) ; **tenu 2 s : retour à l'iPod** |
+| Marche/veille | (aucun) | au noyau, jamais transmis aux apps : appui court, écran éteint ou rallumé ; **tenu 2 s : retour à l'iPod** |
 | Lecture/pause | `KEY_PLAYPAUSE` | à l'accueil : ouvre la ligne en surbrillance ; « Entrée » dans le terminal |
 | Volume + | `KEY_VOLUMEUP` | à l'accueil : ligne du dessus |
 | Volume − | `KEY_VOLUMEDOWN` | à l'accueil : ligne du dessous |
 
-Deux gestes ne sont pas à toi :
+Trois gestes ne sont pas à toi :
 
 - **Power tenu 2 secondes** redémarre l'iPod sur son système d'origine. C'est
   le noyau qui le fait, quoi que fasse l'app.
+- **Power, appui court** : le noyau éteint l'écran (`mach-nano7/sleep.c`) ; il
+  l'éteint aussi tout seul après 3 minutes sans toucher ni bouton. Ton app
+  continue de tourner, écran éteint : Lecture/pause et Volume lui arrivent
+  toujours, pas l'appui sur Power ou Home qui rallume (Home ne la fait donc
+  pas quitter). Rien à faire de ton côté ; ce qu'elle dessine pendant ce
+  temps s'affiche au réveil.
 - **Home tenu 1 seconde** : l'accueil envoie `SIGTERM` à l'app, puis `SIGKILL`
   1,5 seconde après si elle est encore là. Une app n'a rien à faire pour ça,
   et c'est la porte de sortie quand elle est bloquée. Réagis donc à l'*appui*
@@ -367,7 +373,7 @@ fichier `perso/apps/NOM.c` et ses clés dans `lang/`.
 
 Après le script, la tuile affiche « Play ou Home : retour » et garde le
 résultat à l'écran jusqu'à ce qu'on appuie sur Play ou Home. `term` affiche 30 colonnes sur 29 lignes au-dessus du clavier (davantage
-clavier caché, d'un appui court sur Power), **un caractère par octet : pas
+clavier caché : toucher le texte le cache ou le rappelle), **un caractère par octet : pas
 d'accents** dans ce que le script affiche.
 
 ## 7. Scripts et outils sans écran
@@ -445,7 +451,9 @@ make run EMU_ARGS="-vnc 127.0.0.1:5"
   L'image est en portrait, comme l'écran physique : l'app paraît tournée d'un
   quart de tour.
 - **Le tactile** : la souris. **Les boutons** : `h` Home, `p` Power, espace
-  Lecture/pause, flèches haut et bas pour Volume + et −.
+  Lecture/pause, flèches haut et bas pour Volume + et −. `p` « éteint »
+  l'écran : l'émulateur n'a pas de rétroéclairage, l'image se fige jusqu'à
+  `p` ou `h`.
 - **Le journal** : le terminal où tourne `make run` montre la console de
   Linux, donc les `printf` de tes apps.
 - **Taper une commande** dans le shell de Linux, depuis un autre terminal :

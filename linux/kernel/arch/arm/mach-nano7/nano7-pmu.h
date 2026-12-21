@@ -9,4 +9,9 @@
  * there or the value never reads back. */
 bool nano7_pmu_set_verify(u8 reg, u8 val);
 
+/* Set the bits of mask in a PMU register to those of val, keeping the
+ * others, and read it back (same tries). Sleeps. The value read before,
+ * or -EIO. Used for the backlight (sleep.c). */
+int nano7_pmu_update_bits(u8 reg, u8 mask, u8 val);
+
 #endif

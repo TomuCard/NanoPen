@@ -5,12 +5,18 @@
  *   Home, Power and Play/Pause from the PMU on I2C1 (0x3c900000, slave
  *   0x73, register 7 bit 4 Home, bit 5 Power, register 8 bit 1 Play);
  *   Volume +/- are active-low GPIOs (0x3cf000a4 bits 0 and 1).
- * Reported as KEY_HOME, KEY_POWER, KEY_PLAYPAUSE, KEY_VOLUMEUP/DOWN.
+ * Reported as KEY_HOME, KEY_PLAYPAUSE, KEY_VOLUMEUP/DOWN.
  *
- * Holding Power (the button on top) for 2 seconds restarts the iPod
- * (watchdog), whatever Linux is doing: the way back to the iPod software.
- * (nanort and the first NanoPen used Home; NanoPen keeps Home for its
- * home screen: held 1 s, perso/home.c closes the open app.)
+ * Power (the button on top) is not reported: it belongs to the system.
+ *  - A short press turns the screen off (sleep.c); while it is off, Power
+ *    or Home turns it back on, and that press is not reported either (a
+ *    Home press must not close the app under it). Play/Pause and Volume
+ *    are reported as usual while the screen is off (music) and leave it
+ *    off. Any press while it is on starts the idle time again.
+ *  - Held for 2 seconds it restarts the iPod (watchdog), whatever Linux is
+ *    doing: the way back to the iPod software. (nanort and the first
+ *    NanoPen used Home; NanoPen keeps Home for its home screen: held 1 s,
+ *    perso/home.c closes the open app.)
  *
  * At start it also sets the clock from the PMU's real-time clock, read as
  * the iOS port's N31PMU.cpp syncRTC() does: a 1 Hz counter in registers
@@ -32,6 +38,7 @@
 #include <linux/workqueue.h>
 
 #include "nano7-pmu.h"
+#include "nano7-sleep.h"
 
 #define PMU_ADDR	0x73
 #define BYTE_DONE	0x100
@@ -44,6 +51,8 @@ struct nano7_btn {
 	struct delayed_work work;
 	u8 r7_idle, r8_idle;
 	u32 pmu, pending, pending_cnt, reported, stops_lost, garbled, garbled_run;
+	u32 down;	/* the buttons down at the last poll */
+	u32 hidden;	/* pressed to wake the screen: not reported until released */
 	ktime_t power_since;	/* when Power went down (clocksource time), 0 if up */
 };
 
@@ -208,8 +217,10 @@ static bool pmu_write(struct nano7_btn *b, u8 reg, u8 val)
 	return ok;
 }
 
+#define BTN_HOME	BIT(0)
+#define BTN_POWER	BIT(1)	/* not in keymap: the system's (see the top) */
 static const struct { u32 bit; unsigned int code; } keymap[] = {
-	{ BIT(0), KEY_HOME }, { BIT(1), KEY_POWER }, { BIT(2), KEY_PLAYPAUSE },
+	{ BTN_HOME, KEY_HOME }, { BIT(2), KEY_PLAYPAUSE },
 	{ BIT(3), KEY_VOLUMEUP }, { BIT(4), KEY_VOLUMEDOWN },
 };
 
@@ -225,7 +236,7 @@ static struct workqueue_struct *btn_wq;
 static void nano7_btn_poll(struct work_struct *w)
 {
 	struct nano7_btn *b = container_of(to_delayed_work(w), struct nano7_btn, work);
-	u32 cur = 0, v, changed;
+	u32 cur = 0, v, changed, pressed, released;
 	u8 r[2], ev3;
 	bool ok;
 	int i;
@@ -301,6 +312,23 @@ static void nano7_btn_poll(struct work_struct *w)
 	mutex_unlock(&pmu_mutex);
 	cur |= b->pmu;
 
+	/* sleep (see the top) */
+	pressed = cur & ~b->down;
+	released = b->down & ~cur;
+	b->down = cur;
+	if ((pressed & (BTN_HOME | BTN_POWER)) && nano7_asleep()) {
+		b->hidden |= pressed & (BTN_HOME | BTN_POWER);
+		nano7_wake();
+	} else if (pressed && !nano7_asleep()) {
+		nano7_activity();
+	}
+	/* a short Power press (a long one restarts the iPod below, before
+	 * any release), unless it was the press that woke the screen */
+	if ((released & BTN_POWER) && !(b->hidden & BTN_POWER))
+		nano7_sleep();
+	b->hidden &= cur;
+	cur &= ~b->hidden;
+
 	changed = cur ^ b->reported;
 	for (i = 0; i < ARRAY_SIZE(keymap); i++)
 		if (changed & keymap[i].bit)
@@ -309,7 +337,7 @@ static void nano7_btn_poll(struct work_struct *w)
 		input_sync(b->input);
 	b->reported = cur;
 
-	if (cur & BIT(1)) {
+	if (b->down & BTN_POWER) {
 		/* Timed with the clocksource, not jiffies: with the periodic
 		 * 100 Hz tick a busy system (Android 4.0 swapping in NanoEmu,
 		 * 1 Dec) loses ticks, and a 2.6 s hold counted as under 2 s. */
@@ -344,6 +372,26 @@ bool nano7_pmu_set_verify(u8 reg, u8 val)
 	return ok;
 }
 EXPORT_SYMBOL_GPL(nano7_pmu_set_verify);
+
+int nano7_pmu_update_bits(u8 reg, u8 mask, u8 val)
+{
+	int ret = -EIO, i;
+	u8 old, now, rd;
+
+	for (i = 0; i < 8 && ret < 0; i++) {
+		if (i)
+			msleep(2);
+		mutex_lock(&pmu_mutex);
+		if (pmu_btn && pmu_read(pmu_btn, reg, &old, 1)) {
+			now = (old & ~mask) | (val & mask);
+			if (now == old ||
+			    (pmu_write(pmu_btn, reg, now) && pmu_read(pmu_btn, reg, &rd, 1) && rd == now))
+				ret = old;
+		}
+		mutex_unlock(&pmu_mutex);
+	}
+	return ret;
+}
 
 /* the clock from the PMU (see the top). Reading 0x40 latches the counter's
  * four bytes (NanoEmu's model of the PMU, from the iPod software). Below
@@ -440,7 +488,7 @@ static int nano7_btn_probe(struct platform_device *pdev)
 		return -ENOMEM;
 	INIT_DELAYED_WORK(&b->work, nano7_btn_poll);
 	queue_delayed_work(btn_wq, &b->work, msecs_to_jiffies(20));
-	dev_info(dev, "buttons ready (idle r7=%02x r8=%02x%s); hold Power 2 s to restart\n",
+	dev_info(dev, "buttons ready (idle r7=%02x r8=%02x%s); Power: screen off/on, held 2 s: restart\n",
 		 b->r7_idle, b->r8_idle, good ? "" : ", defaults");
 	return 0;
 }

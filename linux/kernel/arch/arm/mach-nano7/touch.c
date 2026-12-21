@@ -4,6 +4,11 @@
  * transport the iOS port and nanort use (n31_touch_transport.c, copied in at
  * build time), polled every 10 ms. Reports one contact in screen pixels
  * (0..239, 0..431) as ABS_X / ABS_Y / BTN_TOUCH.
+ *
+ * While the screen is off (sleep.c) it is not polled at all: a touch does
+ * not wake the iPod (Power or Home does), and the 10 ms poll is the most
+ * frequent thing the iPod does. Each report it reads starts the idle time
+ * again.
  */
 #include <linux/delay.h>
 #include <linux/input.h>
@@ -14,6 +19,7 @@
 #include <linux/timekeeping.h>
 #include <linux/workqueue.h>
 #include "IOS7LeoTouchTransport.h"
+#include "nano7-sleep.h"
 
 struct nano7_touch {
 	void __iomem *reg[LEO_TOUCH_REGIONS];
@@ -55,6 +61,7 @@ static void nano7_touch_poll(struct work_struct *w)
 	int n;
 
 	for (n = 0; n < 4 && leo_touch_transport_poll(&t->st, &r) == 1; n++) {
+		nano7_activity();
 		if (r.down) {
 			input_report_abs(t->input, ABS_X, r.x);
 			input_report_abs(t->input, ABS_Y, r.y);
@@ -65,6 +72,32 @@ static void nano7_touch_poll(struct work_struct *w)
 		t->down = r.down;
 	}
 	schedule_delayed_work(&t->work, msecs_to_jiffies(10));
+}
+
+static struct nano7_touch *touch_p;
+
+void nano7_touch_power(bool on)
+{
+	struct nano7_touch *t = touch_p;
+	LeoTouchReport r;
+	int n;
+
+	if (!t)
+		return;
+	if (on) {
+		/* what was read before the stop is old: the next reports
+		 * are taken as they come (a finger down is a new touch) */
+		for (n = 0; n < 16 && leo_touch_transport_poll(&t->st, &r) == 1; n++)
+			;
+		schedule_delayed_work(&t->work, msecs_to_jiffies(10));
+		return;
+	}
+	cancel_delayed_work_sync(&t->work);
+	if (t->down) {		/* no finger stays down for the programs */
+		input_report_key(t->input, BTN_TOUCH, 0);
+		input_sync(t->input);
+		t->down = false;
+	}
 }
 
 static int nano7_touch_probe(struct platform_device *pdev)
@@ -110,6 +143,7 @@ static int nano7_touch_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 	INIT_DELAYED_WORK(&t->work, nano7_touch_poll);
+	touch_p = t;
 	schedule_delayed_work(&t->work, msecs_to_jiffies(10));
 	dev_info(dev, "touch screen ready\n");
 	return 0;

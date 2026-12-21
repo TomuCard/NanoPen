@@ -83,7 +83,7 @@ int main(void)
 				return 0;
 			}
 			key = e.code == KEY_PLAYPAUSE ? "Play" : e.code == KEY_VOLUMEUP ? "Volume +" :
-			      e.code == KEY_VOLUMEDOWN ? "Volume -" : e.code == KEY_POWER ? "Power" : "?";
+			      e.code == KEY_VOLUMEDOWN ? "Volume -" : "?";
 		}
 		while (read(ts, &e, sizeof(e)) == sizeof(e)) {
 			if (!ui_touch_event(&t, &e))

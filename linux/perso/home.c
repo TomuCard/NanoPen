@@ -13,8 +13,9 @@
  *
  * A tap on a line opens it; the home screen comes back when the program
  * ends, and holding Home for 1 second closes any of them (run(), as
- * launcher does with Power). Holding Power for 2 seconds is the kernel's:
- * back to the iPod software (mach-nano7/buttons.c). Dragging the finger up
+ * launcher does with Power). Power is the kernel's: a short press turns the
+ * screen off (mach-nano7/sleep.c), held 2 seconds it goes back to the iPod
+ * software (mach-nano7/buttons.c). Dragging the finger up
  * or down scrolls the list. Buttons: Volume + and - move the highlight up
  * and down (held, it repeats), Play/pause opens the highlighted line.
  * "Tools" opens a second list, tools[] (the Shell, the Bluetooth checks

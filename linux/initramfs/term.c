@@ -13,9 +13,10 @@
  *
  * Buttons: Volume +/- = scroll the text back and forward (500 lines kept;
  * the "up"/"dn" keys on the 123 and #+= layers are shell history),
- * Play/Pause = Enter, Power = hide or show the keyboard (47 lines of
- * terminal). Started from the home screen, Home or the "back" key goes
- * back to it; held 2 s, Power is the kernel's way back to the iPod.
+ * Play/Pause = Enter. A tap on the text hides or shows the keyboard (47
+ * lines of terminal without it). Started from the home screen, Home or the
+ * "back" key goes back to it. Power is the kernel's: a press turns the
+ * screen off, held 2 s it is the way back to the iPod.
  *
  * Drawing goes to a back buffer that is copied to the screen in one go:
  * the panel reads the framebuffer on its own clock (mach-nano7/lcd.c), and
@@ -228,7 +229,7 @@ static int term_y0(void) { return 2; }
 
 static void draw_term(int blink)
 {
-    int h = rows * LINE_H + 4;
+    int h = rows == ROWS_MAX ? VH : rows * LINE_H + 4;  /* no keyboard: to the bottom */
     rect(0, 0, VW, h, C_BG);
     drawn = 1;
     if (back_lines > hist_n) back_lines = hist_n;
@@ -282,6 +283,7 @@ static const struct key L2[4][12] = {
 static const struct key (*const layers[3])[12] = { L0, L1, L2 };
 static int back_pressed;
 static int layer, shift, caps, ctrl, kb_shown = 1, pressed_r = -1, pressed_i = -1, dirty_kb = 1;
+static int text_tap;    /* the finger went down on the text, not on the keyboard */
 
 static void key_box(int r, int i, int *x, int *w)
 {
@@ -470,14 +472,15 @@ int main(int argc, char **argv)
         int n = poll(p, bt >= 0 ? 3 : 2, 40);
         if (n < 0 && errno != EINTR) break;
         if (resumed) {
-            /* drop what was queued while paused (e.g. the Power press
-             * that ended paint) */
+            /* drop what was queued while paused (e.g. the press that
+             * ended paint) */
             struct input_event junk;
             while (read(ts, &junk, sizeof junk) == sizeof junk) { }
             while (bt >= 0 && read(bt, &junk, sizeof junk) == sizeof junk) { }
             resumed = 0;
             down = was_down = 0;
             pressed_r = pressed_i = -1;
+            text_tap = 0;
             dirty_term = dirty_kb = 1;
             continue;
         }
@@ -497,11 +500,17 @@ int main(int argc, char **argv)
             int vx = tx, vy = ty, r, i;    /* the view is the panel */
             if (down && !was_down) {
                 if (key_at(vx, vy, &r, &i)) { pressed_r = r; pressed_i = i; held_since = now_ms(); repeat_at = held_since + 500; }
+                else text_tap = !kb_shown || vy < KB_Y - 2;
                 dirty_kb = 1;
             } else if (!down && was_down) {
                 if (pressed_r >= 0 && key_at(vx, vy, &r, &i) && r == pressed_r && i == pressed_i &&
                     !(layers[layer][r][i].kind == K_DEL && repeat_at > held_since + 500))
                     press(&layers[layer][r][i]);
+                else if (text_tap && (!kb_shown || vy < KB_Y - 2)) {
+                    kb_shown = !kb_shown;       /* a tap on the text: keyboard on or off */
+                    set_rows(kb_shown ? ROWS_KB : ROWS_MAX);
+                }
+                text_tap = 0;
                 pressed_r = pressed_i = -1;
                 dirty_kb = 1;
             }
@@ -519,7 +528,6 @@ int main(int argc, char **argv)
                 dirty_term = 1;
             }
             if (e.code == KEY_PLAYPAUSE) send("\r", 1);
-            if (e.code == KEY_POWER) { kb_shown = !kb_shown; set_rows(kb_shown ? ROWS_KB : ROWS_MAX); }
             if (e.code == KEY_HOME && home_exits) quit = 1;
         }
         if (back_pressed && home_exits) quit = 1;

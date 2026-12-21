@@ -22,6 +22,16 @@
  *      driver sleeps 20 ms, as in the second case.
  * The framebuffer is mapped write-combined by simplefb, so there are no
  * cache lines to clean; writel() orders the pixel writes before the start.
+ *
+ * While the screen is off (sleep.c, which turns the backlight off) no
+ * frame is sent; the panel keeps showing its last one, unlit. The panel
+ * itself is not put to sleep: with MIPI DCS "display off" and "sleep in"
+ * (0x28, 0x10; back with 0x11 and 0x29) the picture came back, but the
+ * touch screen gave no more reports until the iPod restarted (tried on an
+ * iPod, 21 Dec 2026: 4 KB of touch events in 8 s before, none after). Its
+ * controller seems to depend on the panel, and Linux cannot set it up
+ * again (the iPod software does, at start). The iOS port does not do it
+ * either: it only turns the backlight off.
  */
 #include <linux/io.h>
 #include <linux/delay.h>
@@ -36,6 +46,7 @@
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/workqueue.h>
+#include "nano7-sleep.h"
 
 #define W		240
 #define H		432
@@ -211,6 +222,22 @@ static void lcd_frame(struct nano7_lcd *p)
 	writel(0, p->bridge + 0x80);
 }
 
+static struct nano7_lcd *lcd_p;
+
+void nano7_lcd_power(bool on)
+{
+	struct nano7_lcd *p = lcd_p;
+
+	if (!p)
+		return;
+	if (on) {
+		lcd_frame(p);		/* the picture of now, before the light */
+		queue_delayed_work(lcd_wq, &p->work, 1);
+	} else {
+		cancel_delayed_work_sync(&p->work);
+	}
+}
+
 static void nano7_lcd_refresh(struct work_struct *w)
 {
 	struct nano7_lcd *p = container_of(to_delayed_work(w), struct nano7_lcd, work);
@@ -318,6 +345,7 @@ static int nano7_lcd_probe(struct platform_device *pdev)
 		return -ENOMEM;
 	INIT_DELAYED_WORK(&p->work, nano7_lcd_refresh);
 	platform_set_drvdata(pdev, p);
+	lcd_p = p;
 	queue_delayed_work(lcd_wq, &p->work, 0);
 	lcd_panic_p = p;
 	kmsg_dump_register(&lcd_dumper);

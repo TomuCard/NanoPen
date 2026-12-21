@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-obj-y += timer.o console.o lcd.o buttons.o touch.o n31_touch_transport.o
+obj-y += timer.o console.o lcd.o buttons.o touch.o n31_touch_transport.o sleep.o
 obj-$(CONFIG_BLOCK) += nand.o
 obj-$(CONFIG_SND) += audio.o
 obj-$(CONFIG_CPU_FREQ) += nano7-cpufreq.o

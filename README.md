@@ -179,6 +179,8 @@ by itself in the background (under a minute), **without sound**. Open
   home screen.
 - **Power** (the top button) **held 2 seconds** restarts the iPod into its
   own software.
+- **Power** pressed briefly turns the screen off; Power or Home turns it
+  back on. Left untouched for 3 minutes, it turns off by itself.
 
 **Only set up the automatic start once all of this works**: an automatic
 start that crashes is an iPod that restarts in a loop (with a way out, see
@@ -229,10 +231,21 @@ The iPod is held upright, the Home button below the screen.
 |---|---|
 | Home | back (in every app) |
 | Home, held 1 s | closes the open app, whatever it does |
+| Power | turns the screen off; Power or Home turns it back on (done by the kernel) |
 | Power, held 2 s | restarts the iPod into its own software (done by the kernel) |
 | Volume + / − | on the home screen: moves the highlight; in Music: the phone's volume |
 | Play/pause | opens the highlighted line; in Music: play/pause |
 | a tap | opens a line; dragging up or down scrolls a list |
+
+The screen also turns off by itself after **3 minutes** without a touch or a
+button. While it is off, the backlight is off, nothing is sent to the panel
+and the touch screen is not read; the apps keep running, Bluetooth stays
+connected, and Play/pause and Volume still work (Music keeps driving the
+phone). The Power or Home press that turns it back on goes no further: it
+does not close the app. In the Shell, a tap on the text hides or shows the
+keyboard. To change the delay until the next start:
+`echo 600 > /sys/module/nano7_sleep/parameters/idle_secs` (in seconds, `0`:
+never).
 
 ### The home screen
 
@@ -576,9 +589,10 @@ far): LeUnBrIck (a nano 7G recovery tool) and an iTunes/Finder restore.
   computer, the iPod waits and the computer (Linux) calls, about 0.5 KB/s
   from the computer to the iPod. Every iPod running this Linux has the same
   address, `20:78:A0:0A:AA:AA`.
-- **No sleep** in Linux: the screen stays on. An iPod that always starts
-  Linux is an iPod you must remember to turn off (Power 2 s, then the iPod's
-  own way).
+- **Only the screen sleeps**: after 3 minutes or a short Power press the
+  screen turns off, but Linux keeps running (Bluetooth too), so the battery
+  still drains, only slower. An iPod that always starts Linux is an iPod you
+  must remember to turn off (Power 2 s, then the iPod's own way).
 - No battery level, no brightness setting, no accelerometer: there are no
   drivers for them yet.
 
@@ -592,7 +606,9 @@ far): LeUnBrIck (a nano 7G recovery tool) and an iTunes/Finder restore.
 | `linux/bt/bt`, `linux/bt/bt.mk` | two archives instead of one: `bt on` no longer starts bluealsa, `bt audio on/off` adds or removes the sound; the pairings are restored from `iOS/nanopen-bt-keys.tar`; one `bt on` at a time |
 | `linux/bt/btserial.c`, `btmedia.c`, `btnotif.c` | one program with several names (one static copy of libdbus): the serial port for a phone, the music remote (AVRCP, HID keys), the notifications (RFCOMM channel 3, the banner, the call to the phone at start) |
 | `linux/perso/home.c`, `linux/perso/apps/` | the home screen as a vertical list with Settings, Music, Notifs, Remote and Tools; the clock, free memory and BT in the top bar; Home held 1 s closes the open app |
-| `linux/kernel/arch/arm/mach-nano7/buttons.c` | Power held 2 s (instead of Home) restarts the iPod into its own software |
+| `linux/kernel/arch/arm/mach-nano7/buttons.c` | Power held 2 s (instead of Home) restarts the iPod into its own software; a short press turns the screen off, and Power is no longer passed to the apps |
+| `linux/kernel/arch/arm/mach-nano7/sleep.c` (new), `lcd.c`, `touch.c` | the screen turns off after 3 minutes untouched or at a short Power press: backlight off (PMU register 0x26, as the iOS port does), no frames sent, touch screen not read |
+| `linux/initramfs/term.c` | the Shell's keyboard is hidden or shown by a tap on the text (Power did it) |
 | `linux/lang/`, `linux/tools/lang.py` | every on-screen text in one file per language, chosen at build time |
 | `linux/.env.example`, `linux/Makefile` | your settings in `.env`, copied to `/etc/nanopen.env` on the iPod; one `linux.bin` (`build/linux.bin`) instead of a base bundle plus a personal layer |
 | `linux/kernel/nano7.config` | `CONFIG_BT_RFCOMM=y` (sockets only, no `/dev/rfcomm`) |

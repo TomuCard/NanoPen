@@ -138,7 +138,9 @@ Sur l'iPod : icône **Linux** → l'accueil Linux. Le Bluetooth s'allume tout se
 en arrière-plan (moins d'une minute), **sans le son**. **Outils**,
 **Test BT** : il doit finir par `=> EN MARCHE` et trouver des appareils.
 Home tenu 1 seconde ramène à l'accueil Linux ; Power (le bouton du haut)
-tenu 2 secondes ramène à l'iPod.
+tenu 2 secondes ramène à l'iPod. Un appui court sur Power éteint l'écran
+(Power ou Home le rallume) ; sans qu'on y touche, il s'éteint tout seul au
+bout de 3 minutes.
 
 **N'arme le démarrage automatique que si tout ça marche** : un démarrage
 automatique qui plante, c'est un iPod qui redémarre en boucle (avec une sortie,
@@ -288,7 +290,9 @@ Une app, c'est un fichier C, `linux/perso/apps/NOM.c`, qui devient
 | `linux/bt/bt`, `linux/bt/bt.mk` | deux archives au lieu d'une : `bt on` ne lance plus bluealsa ; `bt audio on/off` ajoute ou retire le son ; les associations reviennent de `iOS/nanopen-bt-keys.tar` ; un seul `bt on` à la fois |
 | `linux/bt/btserial.c`, `btmedia.c`, `btnotif.c` | un seul programme sous plusieurs noms (une seule copie de libdbus) : le port série pour un téléphone, la télécommande de la musique (AVRCP, touches HID), les notifications (canal RFCOMM 3, la bannière, l'appel au téléphone au démarrage) |
 | `linux/perso/home.c`, `linux/perso/apps/` | l'accueil en liste verticale : Réglages, Musique, Notifs, Télécom. et Outils (Shell, Test BT, Lien PC, Mobile) ; en haut l'heure, la mémoire libre et BT ; Home tenu 1 s ferme l'app ouverte |
-| `linux/kernel/arch/arm/mach-nano7/buttons.c` | Power tenu 2 s (au lieu de Home) redémarre l'iPod sur son système |
+| `linux/kernel/arch/arm/mach-nano7/buttons.c` | Power tenu 2 s (au lieu de Home) redémarre l'iPod sur son système ; un appui court éteint l'écran, et les apps ne reçoivent plus Power |
+| `linux/kernel/arch/arm/mach-nano7/sleep.c` (nouveau), `lcd.c`, `touch.c` | l'écran s'éteint après 3 minutes sans y toucher ou d'un appui court sur Power : rétroéclairage coupé (registre 0x26 du PMU, comme le portage iOS), plus d'image envoyée, tactile non lu |
+| `linux/initramfs/term.c` | le clavier du Shell se cache et revient en touchant le texte (c'était Power) |
 | `linux/lang/`, `linux/tools/lang.py` | tous les textes de l'écran dans un fichier par langue, choisie à la compilation |
 | `linux/.env.example`, `linux/Makefile` | les réglages dans `.env`, copiés en `/etc/nanopen.env` sur l'iPod ; un seul `linux.bin` (`build/linux.bin`) |
 | `linux/kernel/nano7.config` | `CONFIG_BT_RFCOMM=y` (sockets seulement, sans `/dev/rfcomm`) |
@@ -313,8 +317,16 @@ d'identifiant `hb.ios`. C'est donc elle qui doit savoir démarrer Linux.
   PC, l'iPod attend et c'est le PC (Linux) qui appelle, 0,5 Ko/s du PC vers
   l'iPod. Tous les iPod sous ce Linux ont la même adresse,
   `20:78:A0:0A:AA:AA`.
-- **Pas de mise en veille** sous Linux : l'écran reste allumé. Un iPod qui
-  démarre toujours sur Linux, c'est un iPod qu'il faut penser à éteindre.
+- **Seul l'écran se met en veille** : au bout de 3 minutes sans y toucher,
+  ou d'un appui court sur Power, l'écran s'éteint (rétroéclairage coupé,
+  plus d'image envoyée, tactile non lu). Linux continue de tourner, le
+  Bluetooth aussi : la batterie se vide quand même, moins vite. Les apps
+  continuent, Lecture/pause et Volume marchent toujours ; l'appui sur Power
+  ou Home qui rallume ne va pas plus loin (il ne ferme pas l'app). Dans le
+  Shell, toucher le texte cache ou rappelle le clavier. Le délai, jusqu'au
+  prochain démarrage : `echo 600 > /sys/module/nano7_sleep/parameters/idle_secs`
+  (en secondes, `0` : jamais). Un iPod qui démarre toujours sur Linux, c'est
+  un iPod qu'il faut penser à éteindre.
 - Le détail : [linux/docs/BLUETOOTH.md](linux/docs/BLUETOOTH.md),
   [linux/docs/APPS.md](linux/docs/APPS.md) (écrire une app),
   [linux/docs/TELECOMMANDE.md](linux/docs/TELECOMMANDE.md),

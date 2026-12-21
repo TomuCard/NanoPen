@@ -35,8 +35,9 @@ banner() {
     echo "Linux on the iPod nano 7G"
     echo "$(uname -sr), $(grep MemTotal /proc/meminfo | tr -s ' ')"
     echo "Hold the iPod upright, Home below the screen."
-    echo "Shell: Vol +/-: scroll back, Play: enter, Power:"
-    echo "keyboard on/off, house key: home screen."
+    echo "Shell: Vol +/-: scroll back, Play: enter, tap the"
+    echo "text: keyboard on/off, house key: home screen."
+    echo "Power: screen off/on (off by itself after 3 min)."
     echo "Hold Home 1 s: home screen. Hold Power 2 s: back to the iPod."
     # the programs of this bundle: one may leave some out
     cmds=

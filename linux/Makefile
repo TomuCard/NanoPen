@@ -24,11 +24,13 @@ IPOD    ?=
 PERSO_ARGS ?=
 
 # Your own values: .env (see .env.example), else these. They reach the iPod
-# as /etc/nanopen.env, read by bt (the name) and bt-phone (PIN, visibility).
+# as /etc/nanopen.env, read by bt (the name), bt-phone (PIN, visibility)
+# and the Musique tile (the phone).
 -include $(CURDIR)/.env
 NANOPEN_BT_NAME    ?= iPod nano
 NANOPEN_BT_PIN     ?= 0000
 NANOPEN_BT_VISIBLE ?= 180
+NANOPEN_PHONE      ?=
 
 LINUX_VER     := 6.18.65
 LINUX_SHA256  := c92606f956f09dc50b5a0e2af9e86763fce27ada1647de97f8d1ac8cfc95801d
@@ -175,7 +177,9 @@ $(OUT)/nanopen.env: Makefile $(wildcard .env)
 	[ -n "$$n" ] && [ $${#n} -le 32 ] || { echo ".env: NANOPEN_BT_NAME: 1 to 32 characters"; exit 1; }; \
 	echo "$$p" | grep -Eq '^[0-9]{4,16}$$' || { echo ".env: NANOPEN_BT_PIN: 4 to 16 digits"; exit 1; }; \
 	echo "$$v" | grep -Eq '^[0-9]{1,5}$$' || { echo ".env: NANOPEN_BT_VISIBLE: seconds, a whole number"; exit 1; }; \
-	printf "NANOPEN_BT_NAME='%s'\nNANOPEN_BT_PIN=%s\nNANOPEN_BT_VISIBLE=%s\n" "$$n" "$$p" "$$v" > $@
+	f='$(NANOPEN_PHONE)'; [ -z "$$f" ] || echo "$$f" | grep -Eq '^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$$' || \
+	  { echo ".env: NANOPEN_PHONE: an address like 12:34:56:78:9A:BC, or nothing"; exit 1; }; \
+	printf "NANOPEN_BT_NAME='%s'\nNANOPEN_BT_PIN=%s\nNANOPEN_BT_VISIBLE=%s\nNANOPEN_PHONE=%s\n" "$$n" "$$p" "$$v" "$$f" > $@
 	@echo "nanopen.env: $$(tr '\n' ' ' < $@)"
 
 $(OUT)/initramfs.list: initramfs/files.list initramfs/init $(BBSRC)/busybox $(OUT)/term $(OUT)/settings \

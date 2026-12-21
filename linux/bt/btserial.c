@@ -26,14 +26,16 @@
  * without a code. Pairings live in RAM (gone at restart). Nothing is run
  * from what the phone sends: it is only printed.
  *
- * The same program is also btscan (bt/btscan.c, a symlink in the
- * Bluetooth programs): one static copy of libdbus instead of two.
+ * The same program is also btscan (bt/btscan.c) and btmedia (bt/btmedia.c,
+ * the music remote), symlinks in the Bluetooth programs: one static copy
+ * of libdbus instead of three. The agent and the D-Bus helpers below are
+ * shared with btmedia (btdbus.h).
  *
  * One connection at a time: a second one is refused while the first is
  * open. The phone's line ends (\r, \n or \r\n) are shown as one line end;
  * lines sent to the phone end in \r\n, what terminal apps expect.
  */
-#include <dbus/dbus.h>
+#include "btdbus.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -45,12 +47,10 @@
 #include <unistd.h>
 
 #define SPP_UUID	"00001101-0000-1000-8000-00805f9b34fb"
-#define AGENT_PATH	"/nanopen/agent"
 #define PROFILE_PATH	"/nanopen/serial"
-#define ADAPTER		"/org/bluez/hci0"
 #define CHANNEL		1
 
-static DBusConnection *bus;
+DBusConnection *bus;			/* shared with btmedia.c (btdbus.h) */
 static int conn = -1;			/* the phone's RFCOMM socket, or -1 */
 static char peer[64];			/* its D-Bus object path, for messages */
 static volatile sig_atomic_t stop;
@@ -62,7 +62,7 @@ static void on_signal(int s)
 }
 
 /* bluez's object path of a device -> its address, for what we print */
-static const char *addr_of(const char *path)
+const char *addr_of(const char *path)
 {
 	static char a[18];
 	const char *d = strstr(path, "dev_");
@@ -76,7 +76,7 @@ static const char *addr_of(const char *path)
 	return a;
 }
 
-static int call(const char *method, DBusMessage *m)
+int call(const char *method, DBusMessage *m)
 {
 	DBusMessage *r;
 	DBusError e;
@@ -85,7 +85,7 @@ static int call(const char *method, DBusMessage *m)
 	r = dbus_connection_send_with_reply_and_block(bus, m, 10000, &e);
 	dbus_message_unref(m);
 	if (!r) {
-		fprintf(stderr, "btserial: %s: %s\n", method, e.message);
+		fprintf(stderr, "%s: %s: %s\n", me, method, e.message);
 		dbus_error_free(&e);
 		return -1;
 	}
@@ -93,7 +93,7 @@ static int call(const char *method, DBusMessage *m)
 	return 0;
 }
 
-static int set_bool(const char *prop, dbus_bool_t v)
+int set_bool(const char *prop, dbus_bool_t v)
 {
 	const char *iface = "org.bluez.Adapter1";
 	DBusMessage *m = dbus_message_new_method_call("org.bluez", ADAPTER,
@@ -109,7 +109,7 @@ static int set_bool(const char *prop, dbus_bool_t v)
 	return call(prop, m);
 }
 
-static int set_u32(const char *prop, dbus_uint32_t v)
+int set_u32(const char *prop, dbus_uint32_t v)
 {
 	const char *iface = "org.bluez.Adapter1";
 	DBusMessage *m = dbus_message_new_method_call("org.bluez", ADAPTER,
@@ -183,7 +183,7 @@ static int register_profile(void)
 	return call("RegisterProfile", m);
 }
 
-static int register_agent(void)
+int register_agent(void)
 {
 	const char *path = AGENT_PATH, *cap = "NoInputNoOutput";
 	DBusMessage *m = dbus_message_new_method_call("org.bluez", "/org/bluez",
@@ -199,7 +199,7 @@ static int register_agent(void)
 	return call("RequestDefaultAgent", m);
 }
 
-static void reply(DBusMessage *msg, DBusMessage *r)
+void reply(DBusMessage *msg, DBusMessage *r)
 {
 	if (!r)
 		r = dbus_message_new_method_return(msg);
@@ -208,7 +208,7 @@ static void reply(DBusMessage *msg, DBusMessage *r)
 }
 
 /* org.bluez.Agent1: yes to everything */
-static DBusHandlerResult agent(DBusConnection *c, DBusMessage *msg, void *data)
+DBusHandlerResult agent(DBusConnection *c, DBusMessage *msg, void *data)
 {
 	const char *dev = "";
 	DBusMessage *r = NULL;
@@ -226,7 +226,7 @@ static DBusHandlerResult agent(DBusConnection *c, DBusMessage *msg, void *data)
 
 		r = dbus_message_new_method_return(msg);
 		dbus_message_append_args(r, DBUS_TYPE_STRING, &pin, DBUS_TYPE_INVALID);
-		fprintf(stderr, "btserial: %s asks for a PIN: %s\n", addr_of(dev), pin);
+		fprintf(stderr, "%s: %s asks for a PIN: %s\n", me, addr_of(dev), pin);
 	} else if (dbus_message_is_method_call(msg, "org.bluez.Agent1", "RequestPasskey")) {
 		dbus_uint32_t k = 0;
 
@@ -234,7 +234,7 @@ static DBusHandlerResult agent(DBusConnection *c, DBusMessage *msg, void *data)
 		dbus_message_append_args(r, DBUS_TYPE_UINT32, &k, DBUS_TYPE_INVALID);
 	} else if (dbus_message_is_method_call(msg, "org.bluez.Agent1", "RequestConfirmation") ||
 		   dbus_message_is_method_call(msg, "org.bluez.Agent1", "RequestAuthorization")) {
-		fprintf(stderr, "btserial: pairing with %s\n", addr_of(dev));
+		fprintf(stderr, "%s: pairing with %s\n", me, addr_of(dev));
 	}
 	/* AuthorizeService, DisplayPinCode, DisplayPasskey, Cancel, Release: an
 	 * empty answer is a yes, or an acknowledgement */
@@ -331,7 +331,7 @@ static int to_phone(void)
 	return 0;
 }
 
-int btscan_main(int argc, char **argv);
+const char *me = "btserial";	/* the program's name, for messages */
 
 int main(int argc, char **argv)
 {
@@ -342,10 +342,15 @@ int main(int argc, char **argv)
 			: vis && *vis ? (unsigned)strtoul(vis, NULL, 10) : 180;
 	int input_open = 1, dfd = -1;
 	DBusError e;
-	const char *me = strrchr(argv[0], '/');
+	const char *name = strrchr(argv[0], '/');
 
-	if (!strcmp(me ? me + 1 : argv[0], "btscan"))
+	name = name ? name + 1 : argv[0];
+	if (!strcmp(name, "btscan"))
 		return btscan_main(argc, argv);
+	if (!strcmp(name, "btmedia")) {
+		me = "btmedia";
+		return btmedia_main(argc, argv);
+	}
 	setvbuf(stdin, NULL, _IONBF, 0);
 	signal(SIGPIPE, SIG_IGN);
 	signal(SIGINT, on_signal);

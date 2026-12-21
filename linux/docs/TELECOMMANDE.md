@@ -26,7 +26,7 @@ ne demande ni de recompiler ni de recopier quoi que ce soit sur l'iPod.
 
    Laisse-le tourner. Il appelle l'iPod toutes les 3 secondes.
 
-2. Sur l'iPod : tuile Linux, page 2, **Télécom.** Le Bluetooth s'allume s'il
+2. Sur l'iPod : tuile Linux, puis **Télécom.** dans la liste de l'accueil Le Bluetooth s'allume s'il
    est éteint (une minute au plus la première fois), puis l'écran attend le PC.
    Les boutons apparaissent en moins de dix secondes.
 

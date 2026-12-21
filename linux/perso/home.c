@@ -3,16 +3,18 @@
  * home: a personal home screen for Linux on the iPod nano, in place of
  * launcher (perso/perso.mk installs it as /bin/launcher, so initramfs/init
  * starts it unchanged). Held sideways (Home on the right): a top bar, then
- * pages of six tiles, three by two.
+ * a vertical list, one line an app, that scrolls (as the menus of the
+ * classic iPods).
  *
  * To add an app: put NAME.c in perso/apps/ (it becomes /apps/NAME;
  * perso/template/bonjour.c is one to copy) and add a line to tiles[]
  * below. `make perso` does the rest. perso/docs/APPS.md is the guide.
  *
- * A tap opens a tile; the home screen comes back when the program ends,
- * and holding Power for 1 second closes any of them (run(), as launcher
- * does). More than six tiles: swipe sideways, or Volume + and -, for the
- * other pages.
+ * A tap on a line opens it; the home screen comes back when the program
+ * ends, and holding Power for 1 second closes any of them (run(), as
+ * launcher does). Dragging the finger up or down scrolls the list.
+ * Buttons: Volume + and - move the highlight up and down (held, it
+ * repeats), Play/pause opens the highlighted line.
  * Like launcher and term, it stops drawing on SIGUSR1 and draws again on
  * SIGUSR2 (/tmp/term.pid), so a program started from the serial shell can
  * use the screen.
@@ -41,7 +43,8 @@ struct tile {
 	const char *const argv[6];
 };
 
-/* The names are drawn 16 pixels a letter: up to 8 letters fit a tile. */
+/* One line each, in this order. The name is drawn 16 pixels a letter, the
+ * hint 8: about 12 and 16 letters fit side by side. */
 static const struct tile tiles[] = {
 	{ "Shell", "commandes", '>', 0xff2d6a4fu, { "term", NULL } },
 	{ "Réglages", "USB, Bluetooth", 0x0f, 0xff57606au, { "settings", NULL } },
@@ -59,20 +62,18 @@ static const struct tile tiles[] = {
 };
 #define NT (int)(sizeof(tiles) / sizeof(tiles[0]))
 
-#define COLS      3
-#define ROWS      2
-#define PER_PAGE  (COLS * ROWS)
-#define NPAGES    ((NT + PER_PAGE - 1) / PER_PAGE)
-#define TW        134
-#define TH        92
-#define ICON_S    5		/* the icon: one character, 40 x 40 */
+#define LIST_Y    24		/* below the top bar */
+#define LIST_B    224		/* above the line of help */
+#define ROW_H     40		/* five lines shown */
+#define LIST_H    (LIST_B - LIST_Y)
+#define MAX_SCROLL (NT * ROW_H > LIST_H ? NT * ROW_H - LIST_H : 0)
+#define C_SEL     0xff1f6febu	/* the highlighted line */
 
-/* a finger that moves this far sideways is turning the page, not tapping */
-#define SWIPE_START 24
-#define SWIPE_PX    48
+/* a finger that moves this far up or down is scrolling, not tapping */
+#define DRAG_START 10
 
 static volatile sig_atomic_t paused, resumed;
-static int pressed = -1, page;
+static int pressed = -1, sel, scroll;
 static unsigned long start_s;
 
 static void on_sig(int s)
@@ -95,36 +96,36 @@ static void own_screen(void)
 	}
 }
 
-/* where slot 0..5 of the page is */
-static void slot_box(int slot, int *x, int *y)
+/* the line under a point of the screen, or -1 */
+static int row_at(int px, int py)
 {
-	*x = 8 + (slot % COLS) * (TW + 7);
-	*y = 28 + (slot / COLS) * (TH + 4);
+	int i;
+
+	(void)px;
+	if (py < LIST_Y || py >= LIST_B)
+		return -1;
+	i = (py - LIST_Y + scroll) / ROW_H;
+	return i < NT ? i : -1;
 }
 
-/* the tile under a point of the page shown, or -1 */
-static int tile_at(int px, int py)
+static void set_scroll(int s)
 {
-	for (int slot = 0; slot < PER_PAGE; slot++) {
-		int i = page * PER_PAGE + slot, x, y;
-
-		if (i >= NT)
-			break;
-		slot_box(slot, &x, &y);
-		if (px >= x && px < x + TW && py >= y && py < y + TH)
-			return i;
-	}
-	return -1;
+	scroll = s < 0 ? 0 : s > MAX_SCROLL ? MAX_SCROLL : s;
 }
 
-static void turn(int by)
+/* moves the highlight by one line and scrolls to keep it in view */
+static void move_sel(int by)
 {
-	int to = page + by;
+	int to = sel + by;
 
-	if (to < 0 || to >= NPAGES || to == page)
+	if (to < 0 || to >= NT)
 		return;
-	page = to;
-	printf("home: page %d\n", page + 1);
+	sel = to;
+	if (sel * ROW_H < scroll)
+		set_scroll(sel * ROW_H);
+	else if ((sel + 1) * ROW_H > scroll + LIST_H)
+		set_scroll((sel + 1) * ROW_H - LIST_H);
+	printf("home: select %s\n", tiles[sel].name);
 	fflush(stdout);
 }
 
@@ -145,7 +146,27 @@ static void draw(void)
 		fclose(f);
 	}
 	ui_rect(0, 0, VW, VH, C_BG);
-	ui_rect(0, 0, VW, 24, C_BAR);
+	for (int i = scroll / ROW_H; i < NT && i * ROW_H - scroll < LIST_H; i++) {
+		int y = LIST_Y + i * ROW_H - scroll, hw = ui_text_w(tiles[i].hint, 1);
+		uint32_t bg = i == pressed ? 0xff0b3d91u : i == sel ? C_SEL : 0;
+
+		if (bg)
+			ui_rect(0, y, VW, ROW_H, bg);
+		else
+			ui_rect(48, y + ROW_H - 1, VW - 48, 1, 0xff21262du);
+		ui_round(8, y + 5, 30, 30, 7, tiles[i].colour);
+		ui_glyph(11, y + 8, tiles[i].icon, 3, 0xffffffffu);
+		ui_text(48, y + 12, tiles[i].name, 2, C_TEXT, VW - 48 - 34 - hw - 12);
+		ui_text(VW - 34 - hw, y + 16, tiles[i].hint, 1, bg ? 0xffe0e0e0u : C_DIM, 0);
+		ui_glyph(VW - 22, y + 16, 0x10, 1, bg ? C_TEXT : C_DIM);	/* a small arrow */
+	}
+	/* a thin bar on the right when the list is longer than the screen */
+	if (MAX_SCROLL) {
+		int h = LIST_H * LIST_H / (NT * ROW_H);
+
+		ui_rect(VW - 4, LIST_Y + (LIST_H - h) * scroll / MAX_SCROLL, 3, h, 0xff484f58u);
+	}
+	ui_rect(0, 0, VW, LIST_Y, C_BAR);
 	ui_text(8, 8, TITLE, 1, C_TEXT, 0);
 	/* right to left: Bluetooth (only where the bundle has it), memory, time */
 	x = VW - 8;
@@ -158,25 +179,7 @@ static void draw(void)
 	}
 	snprintf(line, sizeof(line), "%lu:%02lu  %s libres", up / 60, up % 60, mem);
 	ui_text(x - ui_text_w(line, 1), 8, line, 1, C_DIM, 0);
-
-	for (int slot = 0; slot < PER_PAGE; slot++) {
-		int i = page * PER_PAGE + slot, y;
-		uint32_t c;
-
-		if (i >= NT)
-			break;
-		c = tiles[i].colour;
-		slot_box(slot, &x, &y);
-		if (i == pressed)
-			c = (c & 0xff000000u) | ((c >> 1) & 0x7f7f7fu);
-		ui_round(x, y, TW, TH, 10, c);
-		ui_glyph(x + TW / 2 - 4 * ICON_S, y + 8, tiles[i].icon, ICON_S, 0xffffffffu);
-		ui_text_c(x + TW / 2, y + 54, tiles[i].name, 2, 0xffffffffu);
-		ui_text_c(x + TW / 2, y + 76, tiles[i].hint, 1, 0xffe0e0e0u);
-	}
-	/* one dot a page, the one shown in white */
-	for (int p = 0; NPAGES > 1 && p < NPAGES; p++)
-		ui_round(VW / 2 - NPAGES * 6 + p * 12 + 3, 220, 6, 6, 3, p == page ? C_TEXT : 0xff30363du);
+	ui_rect(0, LIST_B, VW, VH - LIST_B, C_BG);
 	ui_text_c(VW / 2, 230, "Power 1 s : retour ici.  Home 2 s : iPod", 1, C_DIM);
 	ui_flush();
 }
@@ -251,7 +254,7 @@ int main(void)
 {
 	struct ui_touch t = { 0 };
 	unsigned long last = 0;
-	int ts, bt, tty, down_x = 0, swiping = 0;
+	int ts, bt, tty, down_y = 0, scroll0 = 0, dragging = 0;
 
 	if (ui_open() < 0) {
 		fprintf(stderr, "home: no 240x432 framebuffer\n");
@@ -271,7 +274,7 @@ int main(void)
 	signal(SIGCHLD, SIG_DFL);
 	start_s = time(NULL);
 	own_screen();
-	printf("home: ready (%d tiles, %d pages)\n", NT, NPAGES);
+	printf("home: ready (%d entries)\n", NT);
 	fflush(stdout);
 	draw();
 	for (;;) {
@@ -293,30 +296,35 @@ int main(void)
 			if (!ui_touch_event(&t, &e) || paused)
 				continue;
 			if (t.down && !t.was) {
-				down_x = t.x;
-				swiping = 0;
-				pressed = tile_at(t.x, t.y);
+				down_y = t.y;
+				scroll0 = scroll;
+				dragging = 0;
+				pressed = row_at(t.x, t.y);
 				redraw = 1;
-			} else if (t.down && !swiping && abs(t.x - down_x) > SWIPE_START) {
-				swiping = 1;
+			} else if (t.down && !dragging && abs(t.y - down_y) > DRAG_START) {
+				dragging = 1;
 				pressed = -1;
+			}
+			if (t.down && dragging && scroll != scroll0 - (t.y - down_y)) {
+				set_scroll(scroll0 - (t.y - down_y));
 				redraw = 1;
-			} else if (!t.down && t.was) {
-				if (swiping)
-					turn(t.x - down_x <= -SWIPE_PX ? 1 : t.x - down_x >= SWIPE_PX ? -1 : 0);
-				else if (pressed >= 0 && tile_at(t.x, t.y) == pressed)
-					launch = pressed;
+			}
+			if (!t.down && t.was) {
+				if (!dragging && pressed >= 0 && row_at(t.x, t.y) == pressed)
+					launch = sel = pressed;
 				pressed = -1;
 				redraw = 1;
 			}
 			t.was = t.down;
 		}
 		while (bt >= 0 && read(bt, &e, sizeof(e)) == sizeof(e)) {
-			if (paused || e.type != EV_KEY || e.value != 1)
+			if (paused || e.type != EV_KEY || !e.value)
 				continue;
 			if (e.code == KEY_VOLUMEUP || e.code == KEY_VOLUMEDOWN) {
-				turn(e.code == KEY_VOLUMEUP ? 1 : -1);
+				move_sel(e.code == KEY_VOLUMEUP ? -1 : 1);
 				redraw = 1;
+			} else if (e.code == KEY_PLAYPAUSE && e.value == 1) {
+				launch = sel;
 			}
 		}
 		if (paused)

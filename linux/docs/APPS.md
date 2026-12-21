@@ -86,7 +86,8 @@ dans l'émulateur, compte les appuis et revient à l'accueil avec Home.
    ```
 
    puis ouvre un visionneur VNC sur `127.0.0.1:5905`. La tuile est sur la
-   page 2 (flèche haut du clavier = Volume +).
+   liste de l'accueil, en bas (fais défiler du doigt, ou flèche bas du clavier
+   = Volume −, puis Espace = Lecture pour l'ouvrir).
 
 5. Mets-la sur l'iPod : [INSTALLATION.md](INSTALLATION.md#5-copier-linux-sur-lipod).
 
@@ -233,8 +234,9 @@ couché et `t.down` dit si le doigt touche. `t.was` est à toi : mets-le à jour
 
 Convention des apps de ce dépôt : un bouton s'active **au lever du doigt, s'il
 est encore sur le bouton où il s'est posé** (voir `in_button()` dans
-`perso/template/bonjour.c`). Un glissement horizontal de plus de 48 points tourne la page
-(voir `perso/apps/telecommande.c`).
+`perso/template/bonjour.c`). Dans une app, un glissement horizontal de plus de
+48 points tourne la page (voir `perso/apps/telecommande.c`) ; à l'accueil, un
+glissement vertical fait défiler la liste.
 
 `ui_drain(fd)` jette ce qui attend dans un descripteur : à appeler après une
 opération longue pendant laquelle l'utilisateur a pu toucher l'écran.
@@ -246,9 +248,9 @@ relâchement.
 |---|---|---|
 | Home | `KEY_HOME` | quitter l'app |
 | Marche/veille | `KEY_POWER` | libre en appui court ; **1 s : l'accueil ferme l'app** |
-| Lecture/pause | `KEY_PLAYPAUSE` | libre (« Entrée » dans le terminal) |
-| Volume + | `KEY_VOLUMEUP` | page suivante |
-| Volume − | `KEY_VOLUMEDOWN` | page précédente |
+| Lecture/pause | `KEY_PLAYPAUSE` | à l'accueil : ouvre la ligne en surbrillance ; « Entrée » dans le terminal |
+| Volume + | `KEY_VOLUMEUP` | à l'accueil : ligne du dessus |
+| Volume − | `KEY_VOLUMEDOWN` | à l'accueil : ligne du dessous |
 
 Deux gestes ne sont pas à toi :
 
@@ -261,7 +263,8 @@ Deux gestes ne sont pas à toi :
 
 ## 6. La tuile
 
-Une ligne du tableau `tiles[]` de `perso/home.c` :
+L'accueil est une liste verticale, une ligne par app (comme les menus des
+anciens iPod). Une app, c'est une ligne du tableau `tiles[]` de `perso/home.c` :
 
 ```c
 	{ "Essai", "ma 1re app", 0x03, 0xff9a6700u, { "/apps/essai", NULL } },
@@ -269,15 +272,16 @@ Une ligne du tableau `tiles[]` de `perso/home.c` :
 
 | Champ | Contrainte |
 |---|---|
-| nom | **8 caractères au plus** (au-delà il est coupé) |
+| nom | **12 caractères environ** (au-delà il est coupé, selon la longueur du sous-titre) |
 | sous-titre | 16 caractères au plus |
 | icône | un code de la table du [§4](#4-lécran) |
 | couleur | `0xffRRGGBB` |
 | commande | le programme et ses arguments, 5 mots au plus, terminés par `NULL` |
 
-Les tuiles vont par pages de six (trois sur deux lignes), dans l'ordre du
-tableau ; une page de plus apparaît toute seule. On change de page en glissant
-le doigt ou avec Volume + / −.
+Les lignes sont dans l'ordre du tableau. Cinq tiennent à l'écran ; au-delà, la
+liste défile : glisse le doigt vers le haut ou le bas, ou déplace la
+surbrillance avec Volume + / − et ouvre avec Lecture/pause. Une barre fine, à
+droite, montre où on en est.
 
 **Retirer une app** : supprime sa ligne de `tiles[]`, et son fichier
 `perso/apps/NOM.c` si c'est une app de ce dépôt. Pour un programme du projet
@@ -443,8 +447,9 @@ Un test pour ton app s'ajoute dans `tests/perso_emu.py`, avant le bloc
 
 ```python
     # essai
-    e.turn("up", 2)                      # Volume + : page 2 de l'accueil
-    e.tap(SLOT[1])                       # la 2e tuile de la page
+    for _ in range(6):                   # Volume - : 6 lignes plus bas
+        e.button("down")
+    e.button("p")                        # Lecture : ouvre la ligne
     if e.wait("essai: ready", 10):
         e.tap((216, 124))                # son bouton, au milieu de l'écran
         if e.wait("essai: 1", 5):
@@ -456,7 +461,8 @@ Un test pour ton app s'ajoute dans `tests/perso_emu.py`, avant le bloc
         e.wait("home: back from /apps/essai", 10)
     else:
         bad("essai: did not start")
-    e.turn("down", 1)                    # Volume - : retour page 1
+    for _ in range(6):                   # Volume + : retour en haut
+        e.button("up")
 ```
 
 | Outil | Rôle |
@@ -464,17 +470,15 @@ Un test pour ton app s'ajoute dans `tests/perso_emu.py`, avant le bloc
 | `e.tap((x, y))` | une tape, dans le repère de l'écran couché |
 | `e.swipe(x0, x1, y)` | un glissement horizontal |
 | `e.button(k)` | un bouton : `"h"`, `"p"`, `"spc"`, `"up"`, `"down"` ; `hold=1.6` pour un appui long |
-| `e.turn(k, page)` | Volume + (`"up"`) ou − (`"down"`) sur l'accueil, et attend qu'il affiche cette page |
 | `e.wait(texte, secondes, n)` | attend que `texte` ait été écrit `n` fois (1 par défaut) |
 | `e.count(texte)` | combien de fois il l'a été |
 | `e.run(commande)` | une commande dans le shell de Linux ; rend ses lignes |
 | `e.shot(nom)` | une capture d'écran |
-| `SLOT[0..5]` | le milieu de chaque tuile d'une page |
+| `home: select NOM` | ce que l'accueil écrit quand la surbrillance arrive sur une ligne |
 
 Le troisième argument de `e.wait` compte **depuis le démarrage** : si un texte
 a déjà pu être écrit plus tôt dans le test, attends-le une fois de plus
-(`n = e.count(texte)` avant l'action, puis `e.wait(texte, 5, n + 1)` ; c'est ce
-que fait `e.turn`). Laisse l'accueil sur la page 1 en sortant de ton bloc : la
+(`n = e.count(texte)` avant l'action, puis `e.wait(texte, 5, n + 1)`). Remets la surbrillance sur la première ligne en sortant de ton bloc : la
 suite du test en part.
 
 **Une app Bluetooth** n'a pas de PC en face dans l'émulateur. La solution de
@@ -503,7 +507,7 @@ transport radio ne l'est pas.
 - [ ] `make perso` sans avertissement ;
 - [ ] `make perso-test` : `perso: all passed` ;
 - [ ] l'app quitte avec Home, et rien ne tourne en boucle sans `poll()` ;
-- [ ] le nom de la tuile tient en 8 caractères ;
+- [ ] le nom de la ligne tient à l'écran (12 caractères environ) ;
 - [ ] toutes les couleurs commencent par `0xff` ;
 - [ ] pas d'accent hors de la liste du [§4](#4-lécran), et aucun dans un script
       affiché par `term`.

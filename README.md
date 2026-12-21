@@ -247,7 +247,7 @@ iTunes/Finder.
 | `linux/bt/btserial.c`, `linux/perso/scripts/bt-phone`, tuile Mobile | le port série pour un téléphone : un agent d'association qui accepte tout, le service SPP sur le canal RFCOMM 1, le texte dans les deux sens. Le même programme fait `btscan` (une seule copie de libdbus) |
 | `linux/.env.example`, `linux/Makefile` | le nom, le PIN et la visibilité dans `.env`, copiés en `/etc/nanopen.env` sur l'iPod ; `bt on` donne le nom à l'adaptateur |
 | `linux/kernel/nano7.config` | `CONFIG_BT_RFCOMM=y` (sockets seulement, sans `/dev/rfcomm`) : +20 Ko pour `linux.bin` |
-| `linux/perso/home.c` | sans les tuiles Musique et Chat : Shell, Réglages, Test BT, Lien PC, Télécom. tiennent sur une page |
+| `linux/perso/home.c` | sans les tuiles Musique et Chat : Shell, Réglages, Test BT, Lien PC, Mobile, Télécom., en liste verticale |
 | `linux/Makefile` | un seul `linux.bin` (`build/linux.bin`) au lieu du bundle de base plus la couche perso |
 | `linux/initramfs/files.list`, `linux/bt/bt.mk` | sans les programmes enlevés ni leurs tests |
 

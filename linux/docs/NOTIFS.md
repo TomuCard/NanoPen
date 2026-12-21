@@ -77,7 +77,8 @@ pixels), et `/tmp/notifs` (moins de 16 Ko).
 | Envoyé | Pas envoyé |
 |---|---|
 | les notifications des applis cochées | celles des applis décochées |
-| un appel entrant, une fois | la musique, le GPS, les téléchargements (notifications « en cours ») |
+| un appel entrant, une fois | le GPS, les téléchargements (notifications « en cours ») |
+| | les lecteurs (Spotify, YouTube, podcasts…) : Android les montre dans ses commandes multimédia, pas avec les notifications ; ce qui joue est dans la tuile **Musique** |
 | une notification qui change de texte | la même notification republiée à l'identique |
 | | le résumé d'un groupe (« 3 nouveaux messages ») : les messages viennent un par un |
 | | les notifications silencieuses (case « Ignorer les notifications silencieuses », cochée au départ) |
@@ -186,12 +187,12 @@ Rien d'autre : `btnotif` démarre avec le Bluetooth (`bt on`, au démarrage).
    **Sûr ?** dans les 3 secondes : la liste est vide.
 
 Note ce que tu vois à chaque étape qui rate, et récupère `/tmp/btnotif.log`
-(Shell de l'iPod : `cat /tmp/btnotif.log`, ou depuis le PC avec la console
+(Outils, Shell de l'iPod : `cat /tmp/btnotif.log`, ou depuis le PC avec la console
 USB : `python3 perso/pc/ipod.py sh 'cat /tmp/btnotif.log'`).
 
 ### Essayer sans le téléphone
 
-- Dans le **Shell** de l'iPod (ou par la console USB) :
+- Dans le **Shell** de l'iPod (Outils), ou par la console USB :
 
   ```sh
   echo '{"app":"Test","title":"Bonjour","text":"Ça marche"}' | /tmp/bt/bin/btnotif -

@@ -41,8 +41,8 @@
 #define H		432
 #define HOLD_US		20000
 
-/* the refresh has its own work queue: high priority (as the hold-Home
- * poll), and a thread kept for when memory is short (WQ_MEM_RECLAIM), so
+/* the refresh has its own work queue: high priority (as the buttons'
+ * poll, which restarts the iPod on a held button), and a thread kept for when memory is short (WQ_MEM_RECLAIM), so
  * the panel keeps showing what is drawn, and the status lines, while
  * memory is low or something busy runs above the normal priority. On an
  * iPod (3 Dec) Android's screen went black with no status lines while

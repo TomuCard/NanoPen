@@ -251,20 +251,20 @@ relâchement.
 
 | Bouton | `e.code` | Usage dans ce dépôt |
 |---|---|---|
-| Home | `KEY_HOME` | quitter l'app |
-| Marche/veille | `KEY_POWER` | libre en appui court ; **1 s : l'accueil ferme l'app** |
+| Home | `KEY_HOME` | quitter l'app ; **tenu 1 s : l'accueil ferme l'app** |
+| Marche/veille | `KEY_POWER` | libre en appui court (le Shell : clavier) ; **tenu 2 s : retour à l'iPod** |
 | Lecture/pause | `KEY_PLAYPAUSE` | à l'accueil : ouvre la ligne en surbrillance ; « Entrée » dans le terminal |
 | Volume + | `KEY_VOLUMEUP` | à l'accueil : ligne du dessus |
 | Volume − | `KEY_VOLUMEDOWN` | à l'accueil : ligne du dessous |
 
 Deux gestes ne sont pas à toi :
 
-- **Home tenu 2 secondes** redémarre l'iPod sur son système d'origine. C'est le
-  noyau qui le fait, quoi que fasse l'app. Réagis donc à l'*appui* sur Home, pas
-  à son relâchement.
-- **Power tenu 1 seconde** : l'accueil envoie `SIGTERM` à l'app, puis `SIGKILL`
+- **Power tenu 2 secondes** redémarre l'iPod sur son système d'origine. C'est
+  le noyau qui le fait, quoi que fasse l'app.
+- **Home tenu 1 seconde** : l'accueil envoie `SIGTERM` à l'app, puis `SIGKILL`
   1,5 seconde après si elle est encore là. Une app n'a rien à faire pour ça,
-  et c'est la porte de sortie quand elle est bloquée.
+  et c'est la porte de sortie quand elle est bloquée. Réagis donc à l'*appui*
+  sur Home (quitter tout de suite), pas à son relâchement.
 
 **Un menu dans ton app** : `ui.h` a une liste verticale toute faite,
 `struct ui_list`, celle de l'accueil, de Réglages et de Télécom. Elle gère le
@@ -303,7 +303,7 @@ anciens iPod). Une app, c'est une ligne du tableau `tiles[]` de `perso/home.c` :
 | couleur | `0xffRRGGBB` |
 | commande | le programme et ses arguments, 5 mots au plus, terminés par `NULL` |
 
-Les lignes sont dans l'ordre du tableau. Huit tiennent à l'écran ; au-delà, la
+Les lignes sont dans l'ordre du tableau. Neuf tiennent à l'écran ; au-delà, la
 liste défile : glisse le doigt vers le haut ou le bas, ou déplace la
 surbrillance avec Volume + / − et ouvre avec Lecture/pause. Une barre fine, à
 droite, montre où on en est.
@@ -423,7 +423,7 @@ de plus. Pour une app Bluetooth, vois la porte de test du
 
 **Le cycle complet** (à chaque nouveau `linux.bin`) :
 
-1. sur l'iPod, Home 2 secondes : retour au système d'origine ;
+1. sur l'iPod, Power 2 secondes : retour au système d'origine ;
 2. sur le PC : `./start remount` dans NanoApps, `make perso-copy`, `./start eject` ;
 3. sur l'iPod : la tuile Linux.
 

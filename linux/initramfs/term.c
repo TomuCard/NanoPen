@@ -14,7 +14,7 @@
  * the "up"/"dn" keys on the 123 and #+= layers are shell history),
  * Play/Pause = Enter, Power = hide or show the keyboard (47 lines of
  * terminal). Started from the home screen, Home or the "back" key goes
- * back to it; held 2 s, Home is the kernel's way back to the iPod.
+ * back to it; held 2 s, Power is the kernel's way back to the iPod.
  *
  * Drawing goes to a back buffer that is copied to the screen in one go:
  * the panel reads the framebuffer on its own clock (mach-nano7/lcd.c), and

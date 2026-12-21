@@ -11,16 +11,21 @@
  * below. `make perso` does the rest. perso/docs/APPS.md is the guide.
  *
  * A tap on a line opens it; the home screen comes back when the program
- * ends, and holding Power for 1 second closes any of them (run(), as
- * launcher does). Dragging the finger up or down scrolls the list.
- * Buttons: Volume + and - move the highlight up and down (held, it
- * repeats), Play/pause opens the highlighted line.
- * "Outils" opens a second list, tools[] (the Bluetooth checks and links,
- * used less often); Home or its "Retour" line goes back.
+ * ends, and holding Home for 1 second closes any of them (run(), as
+ * launcher does with Power). Holding Power for 2 seconds is the kernel's:
+ * back to the iPod software (mach-nano7/buttons.c). Dragging the finger up
+ * or down scrolls the list. Buttons: Volume + and - move the highlight up
+ * and down (held, it repeats), Play/pause opens the highlighted line.
+ * "Outils" opens a second list, tools[] (the Shell, the Bluetooth checks
+ * and links, used less often); Home or its "Retour" line goes back.
+ * The top bar: the time (the iPod's clock, which the kernel reads at
+ * start), the free memory, and BT: grey off, white on, green when a device
+ * is connected.
  * Like launcher and term, it stops drawing on SIGUSR1 and draws again on
  * SIGUSR2 (/tmp/term.pid), so a program started from the serial shell can
  * use the screen.
  */
+#include <dirent.h>
 #include <errno.h>
 #include <poll.h>
 #include <signal.h>
@@ -29,8 +34,6 @@
 #include <sys/wait.h>
 
 #include "ui.h"
-
-#define TITLE    "Mon iPod"
 
 #define C_BG     0xff0d1117u
 #define C_BAR    0xff161b22u
@@ -48,7 +51,6 @@ struct tile {
 /* One line each, in this order. The name is drawn 16 pixels a letter (11
  * fit), the hint below it 8 pixels a letter (21 fit). */
 static const struct tile tiles[] = {
-	{ "Shell", "commandes", '>', 0xff2d6a4fu, { "term", NULL } },
 	{ "Réglages", "USB, Bluetooth", 0x0f, 0xff57606au, { "settings", NULL } },
 	/* a remote for the music of a phone (AVRCP; bt/btmedia.c), sound on the phone */
 	{ "Musique", "du téléphone", 0x0e, 0xff1db954u, { "/apps/musique", NULL } },
@@ -56,12 +58,13 @@ static const struct tile tiles[] = {
 	{ "Notifs", "messages, alertes", '!', 0xffd2691eu, { "/apps/notifications", NULL } },
 	/* buttons that perso/pc/telecommande.py sends, to start things on a computer */
 	{ "Télécom.", "boutons du PC", 0x0a, 0xffbf3989u, { "/apps/telecommande", NULL } },
-	{ "Outils", "Test BT, Lien PC...", '+', 0xff6e7781u, { NULL } },
+	{ "Outils", "Shell, Test BT...", '+', 0xff6e7781u, { NULL } },
 };
 
 /* the second list, behind "Outils" */
 static const struct tile tools[] = {
 	{ "Retour", "à l'accueil", 0x11, 0xff484f58u, { NULL } },
+	{ "Shell", "commandes", '>', 0xff2d6a4fu, { "term", NULL } },
 	/* perso/scripts/bt-test: Bluetooth on, a short search, the kernel's lines */
 	{ "Test BT", "mise en route", 0x1d, 0xff0969dau,
 	  { "term", "sh", "-c", "bt-test; printf '\\nPlay ou Home : retour\\n'; read x", NULL } },
@@ -76,13 +79,12 @@ static const struct tile tools[] = {
 #define NO (int)(sizeof(tools) / sizeof(tools[0]))
 
 #define LIST_Y    24		/* below the top bar */
-#define LIST_B    (VH - 36)	/* above the two lines of help; eight lines */
+#define LIST_B    VH		/* down to the bottom: nine lines */
 
 static volatile sig_atomic_t paused, resumed;
 static struct ui_list list = { NT, 0, 0, -1, LIST_Y, LIST_B, 0, 0, 0 };
 static struct ui_list home_list;	/* the home list, kept while in tools[] */
 static const struct tile *cur = tiles;	/* the list shown: tiles or tools */
-static unsigned long start_s;
 
 /* to tools[] and back; the home list keeps its place */
 static void show_tools(int on)
@@ -120,12 +122,28 @@ static void own_screen(void)
 	}
 }
 
+/* a Bluetooth device is connected: the kernel shows each link as
+ * /sys/class/bluetooth/hci0:HANDLE */
+static int bt_linked(void)
+{
+	DIR *d = opendir("/sys/class/bluetooth");
+	struct dirent *e;
+	int n = 0;
+
+	while (d && !n && (e = readdir(d)))
+		n = strchr(e->d_name, ':') != NULL;
+	if (d)
+		closedir(d);
+	return n;
+}
+
 static void draw(void)
 {
-	char line[96], mem[24] = "?";
+	char clock[8] = "--:--", mem[24] = "?";
 	FILE *f = fopen("/proc/meminfo", "r");
-	unsigned long up = time(NULL) - start_s;
+	time_t now = time(NULL);
 	struct stat st;
+	struct tm tm;
 	int x;
 
 	if (f) {
@@ -149,34 +167,35 @@ static void draw(void)
 	}
 	ui_list_bar(&list);
 	ui_rect(0, 0, VW, LIST_Y, C_BAR);
-	ui_text(8, 8, cur == tools ? "Outils" : TITLE, 1, C_TEXT, 0);
-	/* right to left: Bluetooth (only where the bundle has it), memory, time */
+	/* the time: the iPod's own clock (the kernel sets Linux's from it) */
+	if (localtime_r(&now, &tm) && tm.tm_year > 100)
+		strftime(clock, sizeof(clock), "%H:%M", &tm);
+	ui_text(8, 8, clock, 1, C_TEXT, 0);
+	if (cur == tools)
+		ui_text_c(VW / 2, 8, "Outils", 1, C_TEXT);
+	/* right to left: Bluetooth (only where the bundle has it), free memory */
 	x = VW - 8;
 	if (stat("/bin/bt", &st) == 0) {
 		int on = stat("/tmp/bt/on", &st) == 0;
 
 		x -= ui_text_w("BT", 1);
-		ui_text(x, 8, "BT", 1, on ? C_ON : C_DIM, 0);
+		ui_text(x, 8, "BT", 1, !on ? C_DIM : bt_linked() ? C_ON : C_TEXT, 0);
 		x -= 16;
 	}
-	snprintf(line, sizeof(line), "%lu:%02lu  %s", up / 60, up % 60, mem);
-	ui_text(x - ui_text_w(line, 1), 8, line, 1, C_DIM, 0);
-	ui_rect(0, LIST_B, VW, VH - LIST_B, C_BG);
-	ui_text_c(VW / 2, VH - 30, cur == tools ? "Home : retour à l'accueil" : "Power 1 s : retour ici", 1,
-		  C_DIM);
-	ui_text_c(VW / 2, VH - 16, "Home 2 s : iPod", 1, C_DIM);
+	ui_text(x - ui_text_w(mem, 1), 8, mem, 1, C_DIM, 0);
 	ui_flush();
 }
 
-/* Starts a tile's program and waits for it. Holding Power for 1 second
+/* Starts a tile's program and waits for it. Holding Home for 1 second
  * closes it, whatever it is: its process group gets SIGTERM, then SIGKILL
- * 1.5 s later if it is still there (as launcher's run()). */
+ * 1.5 s later if it is still there (as launcher's run(), there with
+ * Power). Most apps already go back on a short Home press. */
 #define BACK_HOLD_MS 1000
 #define BACK_KILL_MS 1500
 
 static void run(const struct tile *tl, int tty, int ts, int bt)
 {
-	unsigned long power_at = 0, term_at = 0;
+	unsigned long home_at = 0, term_at = 0;
 	int killed = 0;
 	pid_t p;
 	int status;
@@ -204,12 +223,12 @@ static void run(const struct tile *tl, int tty, int ts, int bt)
 				break;
 			poll(&pf, bt >= 0 ? 1 : 0, 50);
 			while (bt >= 0 && read(bt, &e, sizeof(e)) == sizeof(e)) {
-				if (e.type != EV_KEY || e.code != KEY_POWER || e.value == 2)
+				if (e.type != EV_KEY || e.code != KEY_HOME || e.value == 2)
 					continue;
-				power_at = e.value ? (ui_ms() ? ui_ms() : 1) : 0;
+				home_at = e.value ? (ui_ms() ? ui_ms() : 1) : 0;
 			}
-			if (power_at && !term_at && ui_ms() - power_at >= BACK_HOLD_MS) {
-				printf("home: Power held, closing %s\n", tl->argv[0]);
+			if (home_at && !term_at && ui_ms() - home_at >= BACK_HOLD_MS) {
+				printf("home: Home held, closing %s\n", tl->argv[0]);
 				fflush(stdout);
 				kill(-p, SIGTERM);
 				kill(p, SIGTERM);
@@ -256,7 +275,6 @@ int main(void)
 	signal(SIGUSR1, on_sig);
 	signal(SIGUSR2, on_sig);
 	signal(SIGCHLD, SIG_DFL);
-	start_s = time(NULL);
 	own_screen();
 	printf("home: ready (%d entries, %d in Outils)\n", NT, NO - 1);
 	fflush(stdout);

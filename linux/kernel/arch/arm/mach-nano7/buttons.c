@@ -7,13 +7,17 @@
  *   Volume +/- are active-low GPIOs (0x3cf000a4 bits 0 and 1).
  * Reported as KEY_HOME, KEY_POWER, KEY_PLAYPAUSE, KEY_VOLUMEUP/DOWN.
  *
- * Holding Home for 2 seconds restarts the iPod (watchdog), whatever Linux
- * is doing, like nanort's way back to the iPod software.
+ * Holding Power (the button on top) for 2 seconds restarts the iPod
+ * (watchdog), whatever Linux is doing: the way back to the iPod software.
+ * (nanort and the first NanoPen used Home; NanoPen keeps Home for its
+ * home screen: held 1 s, perso/home.c closes the open app.)
  *
  * At start it also sets the clock from the PMU's real-time clock, read as
  * the iOS port's N31PMU.cpp syncRTC() does: a 1 Hz counter in registers
  * 0x40-0x43 plus the offset the iPod software keeps in 0x74-0x77 (both
- * little-endian) is Unix time, UTC. Only read, never written.
+ * little-endian). Only read, never written. The sum is the iPod's local
+ * time, its time zone included, not UTC (an iPod set to Paris read 21:36
+ * at 20:36 UTC, 21 Dec): with no TZ, Linux shows the iPod's own hour.
  */
 #include <linux/delay.h>
 #include <linux/input.h>
@@ -32,7 +36,7 @@
 #define PMU_ADDR	0x73
 #define BYTE_DONE	0x100
 #define STOP_DONE	0x2000
-#define HOME_HOLD_MS	2000
+#define POWER_HOLD_MS	2000
 
 struct nano7_btn {
 	void __iomem *i2c, *clk, *gpio;
@@ -40,7 +44,7 @@ struct nano7_btn {
 	struct delayed_work work;
 	u8 r7_idle, r8_idle;
 	u32 pmu, pending, pending_cnt, reported, stops_lost, garbled, garbled_run;
-	ktime_t home_since;	/* when Home went down (clocksource time), 0 if up */
+	ktime_t power_since;	/* when Power went down (clocksource time), 0 if up */
 };
 
 /* one user of I2C1 at a time: the poll below and nano7_pmu_set_verify() */
@@ -214,7 +218,7 @@ static const struct { u32 bit; unsigned int code; } keymap[] = {
  * own kept for when memory is short (WQ_MEM_RECLAIM). On the kernel's
  * shared queue it waits behind other work, and a new worker for it needs
  * memory; on an iPod short of memory (Android 1.6 at a black screen, 2 Dec)
- * holding Home did nothing. Hold Home is the way out, so it must still run.
+ * holding Home did nothing. The hold is the way out, so it must still run.
  */
 static struct workqueue_struct *btn_wq;
 
@@ -305,20 +309,20 @@ static void nano7_btn_poll(struct work_struct *w)
 		input_sync(b->input);
 	b->reported = cur;
 
-	if (cur & BIT(0)) {
+	if (cur & BIT(1)) {
 		/* Timed with the clocksource, not jiffies: with the periodic
 		 * 100 Hz tick a busy system (Android 4.0 swapping in NanoEmu,
 		 * 1 Dec) loses ticks, and a 2.6 s hold counted as under 2 s. */
 		ktime_t now = ktime_get();
 
-		if (!b->home_since)
-			b->home_since = now ? now : 1;
-		else if (ktime_ms_delta(now, b->home_since) >= HOME_HOLD_MS) {
-			pr_emerg("nano7: Home held for 2 seconds, restarting the iPod\n");
+		if (!b->power_since)
+			b->power_since = now ? now : 1;
+		else if (ktime_ms_delta(now, b->power_since) >= POWER_HOLD_MS) {
+			pr_emerg("nano7: Power held for 2 seconds, restarting the iPod\n");
 			emergency_restart();
 		}
 	} else {
-		b->home_since = 0;
+		b->power_since = 0;
 	}
 	queue_delayed_work(btn_wq, &b->work, msecs_to_jiffies(20));
 }
@@ -436,7 +440,7 @@ static int nano7_btn_probe(struct platform_device *pdev)
 		return -ENOMEM;
 	INIT_DELAYED_WORK(&b->work, nano7_btn_poll);
 	queue_delayed_work(btn_wq, &b->work, msecs_to_jiffies(20));
-	dev_info(dev, "buttons ready (idle r7=%02x r8=%02x%s); hold Home 2 s to restart\n",
+	dev_info(dev, "buttons ready (idle r7=%02x r8=%02x%s); hold Power 2 s to restart\n",
 		 b->r7_idle, b->r8_idle, good ? "" : ", defaults");
 	return 0;
 }

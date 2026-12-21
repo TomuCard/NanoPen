@@ -134,7 +134,8 @@ contient alors `linux.bin` et `bcm2076b1_patchram.hcd`.
 Sur l'iPod : icône **Linux** → l'accueil Linux. Le Bluetooth s'allume tout seul
 en arrière-plan (moins d'une minute), **sans le son** : de quoi faire passer
 des messages et des données vers un PC, rien de plus. **Outils**, **Test BT** : il doit finir par
-`=> EN MARCHE` et trouver des appareils. Home tenu 2 secondes ramène à l'iPod.
+`=> EN MARCHE` et trouver des appareils. Home tenu 1 seconde ramène à
+l'accueil Linux ; Power (le bouton du haut) tenu 2 secondes ramène à l'iPod.
 
 **N'arme le démarrage automatique que si tout ça marche** : un démarrage
 automatique qui plante, c'est un iPod qui redémarre en boucle (avec une sortie,
@@ -218,10 +219,10 @@ bouton** : il doit passer du logo Apple à Linux.
 
 ### ⚠️ Revenir à l'iPod une fois que c'est armé
 
-« Home tenu 2 secondes » dans Linux **redémarre** l'iPod… qui relance donc
+« Power tenu 2 secondes » dans Linux **redémarre** l'iPod… qui relance donc
 Linux. Pour retrouver le système de l'iPod :
 
-> Home tenu 2 s dans Linux, puis **tiens Volume +** pendant que l'iPod
+> Power tenu 2 s dans Linux, puis **tiens Volume +** pendant que l'iPod
 > redémarre, jusqu'à son écran d'accueil.
 
 Volume −, ou Home, marchent aussi. C'est la même sortie si Linux plante en
@@ -231,11 +232,11 @@ boucle (le noyau redémarre l'iPod 10 secondes après une erreur grave).
 
 1. iPod éteint, aucun bouton tenu : allumage → logo Apple → Linux.
 2. Une minute plus tard, tuile **Réglages** : le Bluetooth est sur « on ». Ou
-   dans le Shell : `bt status` répond `bt: on, ...` ; `cat /tmp/bt-boot.log`
+   dans le Shell (Outils) : `bt status` répond `bt: on, ...` ; `cat /tmp/bt-boot.log`
    montre ce qu'a dit `bt on` au démarrage.
 3. Sur le PC : `python3 linux/perso/pc/telecommande.py`, puis la tuile
    **Télécom.** : les boutons doivent répondre.
-4. Home 2 s puis Volume + tenu : l'iPod revient sur son système.
+4. Power 2 s puis Volume + tenu : l'iPod revient sur son système.
 
 Si une étape rate, note ce que tu vois et à quelle étape.
 
@@ -267,7 +268,8 @@ iTunes/Finder.
 | `linux/bt/btserial.c`, `linux/perso/scripts/bt-phone`, tuile Mobile | le port série pour un téléphone : un agent d'association qui accepte tout, le service SPP sur le canal RFCOMM 1, le texte dans les deux sens. Le même programme fait `btscan` (une seule copie de libdbus) |
 | `linux/.env.example`, `linux/Makefile` | le nom, le PIN et la visibilité dans `.env`, copiés en `/etc/nanopen.env` sur l'iPod ; `bt on` donne le nom à l'adaptateur |
 | `linux/kernel/nano7.config` | `CONFIG_BT_RFCOMM=y` (sockets seulement, sans `/dev/rfcomm`) : +20 Ko pour `linux.bin` |
-| `linux/perso/home.c` | sans les tuiles Musique (le lecteur local) et Chat : Shell, Réglages, Musique (la télécommande du téléphone), Notifs, Télécom. et Outils (Test BT, Lien PC, Mobile), en liste verticale, iPod debout |
+| `linux/perso/home.c` | sans les tuiles Musique (le lecteur local) et Chat : Réglages, Musique (la télécommande du téléphone), Notifs, Télécom. et Outils (Shell, Test BT, Lien PC, Mobile), en liste verticale, iPod debout ; en haut l'heure de l'iPod, la mémoire libre et BT (vert : un appareil relié) ; Home tenu 1 s ferme l'app ouverte |
+| `linux/kernel/arch/arm/mach-nano7/buttons.c` | Power tenu 2 s (au lieu de Home) redémarre l'iPod sur son système |
 | `linux/bt/btnotif.c`, `linux/perso/apps/notifications.c`, `linux/initramfs/notif.h`, `android/` | les notifications du téléphone : `btnotif` (un nom de plus de `btserial`) les reçoit sur le canal RFCOMM 3, garde les 20 dernières dans `/tmp` et dessine la bannière ; la ligne Notifs les liste ; l'appli Android les envoie. `NANOPEN_NOTIFS` dans `.env` |
 | `linux/bt/btmedia.c`, `linux/perso/apps/musique.c` | la télécommande de la musique du téléphone : `btmedia` (un nom de plus du programme `btserial`, donc sans nouvelle bibliothèque) ouvre la liaison AVRCP par bluetoothd ; la tuile affiche titre, artiste, avancement et envoie lecture/pause, suivant, précédent, volume. `NANOPEN_PHONE` dans `.env` |
 | `linux/bt/bt` | un seul `bt on` à la fois : une tuile ouverte pendant la mise en route du démarrage l'attend au lieu de rallumer la puce |

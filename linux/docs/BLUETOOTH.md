@@ -319,7 +319,7 @@ Pour voir ce que le noyau dit de la puce :
 dmesg | grep -i -E 'bluetooth|hci0|nano7-bt'
 ```
 
-sur l'iPod (dans la tuile Shell, ou depuis le PC avec
+sur l'iPod (Outils, Shell, ou depuis le PC avec
 `python3 perso/pc/ipod.py sh "dmesg | grep -i hci0"`).
 
 ## 12. Sous le capot

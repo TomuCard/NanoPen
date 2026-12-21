@@ -151,7 +151,7 @@ téléphone non. Deux façons de faire :
 
 ## Dépannage
 
-Ce que dit `btmedia` est dans `/tmp/btmedia.log`. Tuile **Shell** :
+Ce que dit `btmedia` est dans `/tmp/btmedia.log`. **Outils**, **Shell** :
 
 ```sh
 cat /tmp/btmedia.log          # les erreurs de bluetoothd, mot pour mot

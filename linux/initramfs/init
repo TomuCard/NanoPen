@@ -34,10 +34,10 @@ fi
 banner() {
     echo "Linux on the iPod nano 7G"
     echo "$(uname -sr), $(grep MemTotal /proc/meminfo | tr -s ' ')"
-    echo "Hold the iPod sideways, Home on the right."
+    echo "Hold the iPod upright, Home below the screen."
     echo "Shell: Vol +/-: scroll back, Play: enter, Power:"
-    echo "keyboard on/off, red 'back' key: home screen."
-    echo "Hold Power 1 s: home screen. Hold Home 2 s: back to the iPod."
+    echo "keyboard on/off, house key: home screen."
+    echo "Hold Home 1 s: home screen. Hold Power 2 s: back to the iPod."
     # the programs of this bundle: one may leave some out
     cmds=
     for c in usbserial bt btlink btping; do
@@ -66,8 +66,8 @@ if [ -x /bin/bt ] && [ -f /mnt/ipod/iOS/bcm2076b1_patchram.hcd ] &&
         ( sleep 2; bt on ) </dev/null >/tmp/bt-boot.log 2>&1 &
     fi
 fi
-# The screen: the launcher (NanoPen home screen, perso/home.c: Shell,
-# Settings, Musique, Telecom., and Outils: Test BT, Lien PC, Mobile).
+# The screen: the launcher (NanoPen home screen, perso/home.c: Settings,
+# Musique, Notifs, Telecom., and Outils: Shell, Test BT, Lien PC, Mobile).
 # It is started again when it ends; after three quick failures the screen
 # gets term (the on-screen shell) the same way, and after three more the
 # text console, which shows the serial shell below.

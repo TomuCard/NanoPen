@@ -12,11 +12,12 @@ redémarrage les efface, et rien n'est écrit sur l'iPod.
   <img src="img/notifs-detail.png" width="240" alt="Une notification en entier">
 </p>
 
-> **État (21 décembre 2026) : écrit et testé sur PC, pas encore essayé avec
-> l'iPod et le téléphone.** Sur PC : le décodage JSON, la liste des 20, la
-> bannière (60 vérifications) et les écrans de l'iPod ; les règles de l'appli
-> Android (6 tests) et la construction de l'APK. Voir
-> [ce qui reste à vérifier](#ce-qui-reste-à-vérifier).
+> **État (21 décembre 2026) : côté iPod essayé sur le vrai iPod, depuis un PC
+> par Bluetooth (`perso/pc/notif.py`, 6 envois sur 7, le raté juste après un
+> redémarrage de `btnotif`) ; l'appli Android pas encore essayée sur le
+> téléphone.** Sur PC aussi : le décodage JSON, la liste des 20, la bannière
+> (60 vérifications), les règles de l'appli Android (6 tests) et la
+> construction de l'APK. Voir [ce qui reste à vérifier](#ce-qui-reste-à-vérifier).
 
 | Côté | Fichier | Rôle |
 |---|---|---|
@@ -40,7 +41,9 @@ NotificationListenerService                   btnotif (lancé par « bt on »)
 - **Le lien** : un port série Bluetooth (RFCOMM, comme le profil SPP), avec
   son propre identifiant (UUID `50f43fba-829d-48c2-b8e3-89b2e362d6cf`, canal
   3). Il ne gêne pas la tuile Mobile (SPP, canal 1). Le téléphone doit être
-  **associé** à l'iPod : le lien est chiffré.
+  **associé** à l'iPod : le lien est chiffré. `btnotif` rend l'iPod
+  **joignable** (il répond à qui appelle son adresse) sans le rendre visible
+  à une recherche, comme le font déjà Télécom. et Lien PC.
 - **Le téléphone garde le lien ouvert.** S'il tombe (iPod éteint, hors de
   portée), l'appli rappelle après 5 s, puis 10, 20... jusqu'à 2 minutes, et
   tout de suite à la notification suivante. Une notification envoyée sans
@@ -65,8 +68,8 @@ NotificationListenerService                   btnotif (lancé par « bt on »)
 
 **Mémoire** : aucune bibliothèque de plus. `btnotif` est un autre nom du
 programme `btserial`, qui contient déjà libdbus. En marche : un processus de
-plus, environ 150 Ko pour les pixels de la bannière, et `/tmp/notifs` (moins
-de 16 Ko).
+plus, 612 Ko mesurés sur l'iPod après une bannière (dont 150 Ko pour ses
+pixels), et `/tmp/notifs` (moins de 16 Ko).
 
 ### Ce que l'appli Android envoie
 
@@ -190,7 +193,7 @@ USB : `python3 perso/pc/ipod.py sh 'cat /tmp/btnotif.log'`).
 - Dans le **Shell** de l'iPod (ou par la console USB) :
 
   ```sh
-  echo '{"app":"Test","title":"Bonjour","text":"Ça marche"}' | btnotif -
+  echo '{"app":"Test","title":"Bonjour","text":"Ça marche"}' | /tmp/bt/bin/btnotif -
   ```
 
   `btnotif -` prend ses lignes sur son entrée au lieu du Bluetooth : bannière
@@ -250,5 +253,4 @@ fermé.
 2. La bannière sur le vrai écran : rien qui clignote, l'écran d'avant remis.
 3. La reconnexion après un Bluetooth coupé, et après un redémarrage de
    l'iPod (étape 2 refaite).
-4. Que la place mémoire mesurée reste celle annoncée (`ps` et `free` dans le
-   Shell).
+4. La bannière par-dessus chaque appli (Musique, Réglages, Shell).

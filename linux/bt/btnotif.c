@@ -20,7 +20,9 @@
  *
  * How: bluetoothd announces the service (SDP: NOTIF_UUID on RFCOMM channel
  * NOTIF_CHANNEL), waits on the channel and hands each connection's socket
- * over (Profile1.NewConnection), as for btserial. A new connection from
+ * over (Profile1.NewConnection), as for btserial. The iPod is made
+ * connectable (it answers a device that calls its address; "bt on" leaves
+ * it deaf), not visible to a search. A new connection from
  * the phone replaces the one before (a link that died unnoticed).
  * Answers to the phone, one line each: "nanopen notifs 1" once connected,
  * "ok" for each notification kept, "err" for a line that is not one. An
@@ -31,7 +33,8 @@
  * one smiley, line ends spaces.
  *
  * Security: the link needs a paired phone (RequireAuthentication, so it is
- * encrypted). What the phone sends is only shown, never run; the log
+ * encrypted). Connectable, the iPod can be called by any device that knows
+ * its address, as with the Télécom. and Lien PC tiles. What the phone sends is only shown, never run; the log
  * names the app, not what the notification says.
  *
  * Memory: no new library (a name of the btserial program, which holds
@@ -619,6 +622,9 @@ int btnotif_main(int argc, char **argv)
 		dbus_connection_register_object_path(bus, NOTIF_PATH, &vt, NULL);
 		if (register_profile())
 			return 1;
+		if (set_bool("Connectable", 1))
+			fprintf(stderr, "btnotif: the iPod could not be made connectable: "
+				"the phone will not reach it\n");
 		dbus_connection_get_unix_fd(bus, &dfd);
 		set_state(NULL);
 		fprintf(stderr, "btnotif: waiting for the phone (RFCOMM channel %d)\n", NOTIF_CHANNEL);

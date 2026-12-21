@@ -37,7 +37,7 @@ Sommaire : [état](#état) · [ce qu'il faut](#0-ce-quil-faut) ·
 | `linux/` réduit | ✅ compile en entier : `build/linux.bin` fait 4,25 Mo (4,7 Mo pour celui d'OSoniPodNano-perso) |
 | Démarrage automatique de Linux | 🔧 code écrit, **pas encore essayé sur l'iPod** |
 | Bluetooth allumé au démarrage, sans le son | 🔧 code écrit, **pas encore essayé sur l'iPod** |
-| Bouton « Sound » dans Réglages pour le son vers un casque | 🔧 code écrit, **pas encore essayé sur l'iPod** |
+| Ligne « Son (casque) » dans Réglages pour le son vers un casque | 🔧 code écrit, **pas encore essayé sur l'iPod** |
 | Port série Bluetooth pour un téléphone (tuile Mobile) | 🔧 code écrit, **pas encore essayé** (ni iPod, ni téléphone) |
 
 ## 0. Ce qu'il faut
@@ -159,7 +159,7 @@ série Bluetooth classique.
 
 ### Le son vers un casque, seulement si tu en as besoin
 
-Tuile **Réglages**, carte Bluetooth : le bouton **Sound**. Il décompresse les
+Tuile **Réglages**, Bluetooth allumé : la ligne **Son (casque)**. Elle décompresse les
 programmes du son (bluealsa) et les lance ; un second appui les arrête et rend
 la mémoire. Dans le Shell : `bt audio on`, `bt audio off`, `bt audio`.
 Rien n'est conservé d'un démarrage à l'autre : pour l'avoir dès l'allumage,
@@ -228,7 +228,7 @@ Depuis le PC, iPod monté avec `./start remount` :
 | le démarrage automatique | supprime `iOS/.autoboot` (ou tiens un bouton au démarrage avec `b=1`) |
 | Linux | supprime `iOS/linux.bin` et `iOS/bcm2076b1_patchram.hcd` |
 | le Bluetooth au démarrage | recompile avec `make PERSO_ARGS=nobt`, puis `make copy` |
-| le son | bouton Sound de Réglages, ou `bt audio off` |
+| le son | ligne Son (casque) de Réglages, ou `bt audio off` |
 | l'app iOS de NanoPen | réinstalle celle de NanoApps depuis son dépôt d'origine (`./start install ios`) |
 
 Si l'iPod ne démarre plus du tout sur son système (jamais arrivé à ce jour) :
@@ -243,7 +243,7 @@ iTunes/Finder.
 | `nanoapps/apps/linux/` | la tuile Linux : le même `ios.c`, compilé avec `BOOT_TARGET="linux"` |
 | `linux/initramfs/init` | `bt on` en arrière-plan au démarrage, seulement si le correctif est sur l'iPod et sans `nobt` sur la ligne de commande du noyau ; `btaudio` y ajoute le son |
 | `linux/bt/bt`, `linux/bt/bt.mk` | deux archives au lieu d'une : `bt on` ne lance plus bluealsa ; `bt audio on/off` ajoute ou retire le son. `pair` et `connect` n'envoient le son au casque que s'il est allumé |
-| `linux/initramfs/settings.c` | le bouton Sound dans la carte Bluetooth |
+| `linux/initramfs/settings.c` | la ligne Son (casque), et tout l'écran en liste verticale |
 | `linux/bt/btserial.c`, `linux/perso/scripts/bt-phone`, tuile Mobile | le port série pour un téléphone : un agent d'association qui accepte tout, le service SPP sur le canal RFCOMM 1, le texte dans les deux sens. Le même programme fait `btscan` (une seule copie de libdbus) |
 | `linux/.env.example`, `linux/Makefile` | le nom, le PIN et la visibilité dans `.env`, copiés en `/etc/nanopen.env` sur l'iPod ; `bt on` donne le nom à l'adaptateur |
 | `linux/kernel/nano7.config` | `CONFIG_BT_RFCOMM=y` (sockets seulement, sans `/dev/rfcomm`) : +20 Ko pour `linux.bin` |

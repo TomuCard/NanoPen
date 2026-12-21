@@ -63,17 +63,10 @@ static const struct tile tiles[] = {
 #define NT (int)(sizeof(tiles) / sizeof(tiles[0]))
 
 #define LIST_Y    24		/* below the top bar */
-#define LIST_B    224		/* above the line of help */
-#define ROW_H     40		/* five lines shown */
-#define LIST_H    (LIST_B - LIST_Y)
-#define MAX_SCROLL (NT * ROW_H > LIST_H ? NT * ROW_H - LIST_H : 0)
-#define C_SEL     0xff1f6febu	/* the highlighted line */
-
-/* a finger that moves this far up or down is scrolling, not tapping */
-#define DRAG_START 10
+#define LIST_B    224		/* above the line of help; five lines */
 
 static volatile sig_atomic_t paused, resumed;
-static int pressed = -1, sel, scroll;
+static struct ui_list list = { NT, 0, 0, -1, LIST_Y, LIST_B, 0, 0, 0 };
 static unsigned long start_s;
 
 static void on_sig(int s)
@@ -96,39 +89,6 @@ static void own_screen(void)
 	}
 }
 
-/* the line under a point of the screen, or -1 */
-static int row_at(int px, int py)
-{
-	int i;
-
-	(void)px;
-	if (py < LIST_Y || py >= LIST_B)
-		return -1;
-	i = (py - LIST_Y + scroll) / ROW_H;
-	return i < NT ? i : -1;
-}
-
-static void set_scroll(int s)
-{
-	scroll = s < 0 ? 0 : s > MAX_SCROLL ? MAX_SCROLL : s;
-}
-
-/* moves the highlight by one line and scrolls to keep it in view */
-static void move_sel(int by)
-{
-	int to = sel + by;
-
-	if (to < 0 || to >= NT)
-		return;
-	sel = to;
-	if (sel * ROW_H < scroll)
-		set_scroll(sel * ROW_H);
-	else if ((sel + 1) * ROW_H > scroll + LIST_H)
-		set_scroll((sel + 1) * ROW_H - LIST_H);
-	printf("home: select %s\n", tiles[sel].name);
-	fflush(stdout);
-}
-
 static void draw(void)
 {
 	char line[96], mem[24] = "?";
@@ -146,26 +106,16 @@ static void draw(void)
 		fclose(f);
 	}
 	ui_rect(0, 0, VW, VH, C_BG);
-	for (int i = scroll / ROW_H; i < NT && i * ROW_H - scroll < LIST_H; i++) {
-		int y = LIST_Y + i * ROW_H - scroll, hw = ui_text_w(tiles[i].hint, 1);
-		uint32_t bg = i == pressed ? 0xff0b3d91u : i == sel ? C_SEL : 0;
+	for (int i = ui_list_first(&list), y; i < NT && (y = ui_list_y(&list, i)) < LIST_B; i++) {
+		int hw = ui_text_w(tiles[i].hint, 1), hi = ui_list_row(&list, i, y);
 
-		if (bg)
-			ui_rect(0, y, VW, ROW_H, bg);
-		else
-			ui_rect(48, y + ROW_H - 1, VW - 48, 1, 0xff21262du);
 		ui_round(8, y + 5, 30, 30, 7, tiles[i].colour);
 		ui_glyph(11, y + 8, tiles[i].icon, 3, 0xffffffffu);
 		ui_text(48, y + 12, tiles[i].name, 2, C_TEXT, VW - 48 - 34 - hw - 12);
-		ui_text(VW - 34 - hw, y + 16, tiles[i].hint, 1, bg ? 0xffe0e0e0u : C_DIM, 0);
-		ui_glyph(VW - 22, y + 16, 0x10, 1, bg ? C_TEXT : C_DIM);	/* a small arrow */
+		ui_text(VW - 34 - hw, y + 16, tiles[i].hint, 1, hi ? 0xffe0e0e0u : C_DIM, 0);
+		ui_glyph(VW - 22, y + 16, 0x10, 1, hi ? C_TEXT : C_DIM);	/* a small arrow */
 	}
-	/* a thin bar on the right when the list is longer than the screen */
-	if (MAX_SCROLL) {
-		int h = LIST_H * LIST_H / (NT * ROW_H);
-
-		ui_rect(VW - 4, LIST_Y + (LIST_H - h) * scroll / MAX_SCROLL, 3, h, 0xff484f58u);
-	}
+	ui_list_bar(&list);
 	ui_rect(0, 0, VW, LIST_Y, C_BAR);
 	ui_text(8, 8, TITLE, 1, C_TEXT, 0);
 	/* right to left: Bluetooth (only where the bundle has it), memory, time */
@@ -254,7 +204,7 @@ int main(void)
 {
 	struct ui_touch t = { 0 };
 	unsigned long last = 0;
-	int ts, bt, tty, down_y = 0, scroll0 = 0, dragging = 0;
+	int ts, bt, tty;
 
 	if (ui_open() < 0) {
 		fprintf(stderr, "home: no 240x432 framebuffer\n");
@@ -280,14 +230,14 @@ int main(void)
 	for (;;) {
 		struct pollfd p[2] = { { ts, POLLIN, 0 }, { bt, POLLIN, 0 } };
 		struct input_event e;
-		int launch = -1, redraw = 0;
+		int launch = -1, redraw = 0, i, was = list.sel;
 
 		poll(p, bt >= 0 ? 2 : 1, 1000);
 		if (resumed) {
 			resumed = 0;
 			ui_drain(ts);
 			ui_drain(bt);
-			pressed = -1;
+			list.pressed = -1;
 			t.was = t.down = 0;
 			draw();
 			continue;
@@ -295,37 +245,19 @@ int main(void)
 		while (read(ts, &e, sizeof(e)) == sizeof(e)) {
 			if (!ui_touch_event(&t, &e) || paused)
 				continue;
-			if (t.down && !t.was) {
-				down_y = t.y;
-				scroll0 = scroll;
-				dragging = 0;
-				pressed = row_at(t.x, t.y);
-				redraw = 1;
-			} else if (t.down && !dragging && abs(t.y - down_y) > DRAG_START) {
-				dragging = 1;
-				pressed = -1;
-			}
-			if (t.down && dragging && scroll != scroll0 - (t.y - down_y)) {
-				set_scroll(scroll0 - (t.y - down_y));
-				redraw = 1;
-			}
-			if (!t.down && t.was) {
-				if (!dragging && pressed >= 0 && row_at(t.x, t.y) == pressed)
-					launch = sel = pressed;
-				pressed = -1;
-				redraw = 1;
-			}
+			if ((i = ui_list_touch(&list, &t, &redraw)) >= 0)
+				launch = i;
 			t.was = t.down;
 		}
 		while (bt >= 0 && read(bt, &e, sizeof(e)) == sizeof(e)) {
-			if (paused || e.type != EV_KEY || !e.value)
+			if (paused)
 				continue;
-			if (e.code == KEY_VOLUMEUP || e.code == KEY_VOLUMEDOWN) {
-				move_sel(e.code == KEY_VOLUMEUP ? -1 : 1);
-				redraw = 1;
-			} else if (e.code == KEY_PLAYPAUSE && e.value == 1) {
-				launch = sel;
-			}
+			if ((i = ui_list_key(&list, &e, &redraw)) >= 0)
+				launch = i;
+		}
+		if (list.sel != was) {
+			printf("home: select %s\n", tiles[list.sel].name);
+			fflush(stdout);
 		}
 		if (paused)
 			continue;

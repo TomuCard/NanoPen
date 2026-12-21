@@ -35,9 +35,9 @@ until it is switched on (Settings tile, or `bt on`).
 - `bt` (shell): `on`, `off`, `status`, `scan [S]`, `devices`, `pair ADDR`,
   `connect ADDR`, `disconnect [ADDR]`. Pairing keys are in
   `/var/lib/bluetooth`, in RAM: gone when Linux ends.
-- Settings tile (`initramfs/settings.c`): a Bluetooth card under the USB
-  one: switch, Scan, a row per device (name and address; tap to pair and
-  connect, tap again to disconnect).
+- Settings tile (`initramfs/settings.c`), one vertical list: USB console,
+  Bluetooth switch, then while it is on Sound, Scan and a line per device
+  (name and address; tap to pair and connect, tap again to disconnect).
 - Sound route: while headphones are connected, `bt` starts
   `btpcm | bluealsa-cli open ...` and `/tmp/bt/route` exists;
   `sound/nanosnd.h` then sends programs' sound to the FIFO `/tmp/bt/pcm`
@@ -50,7 +50,7 @@ until it is switched on (Settings tile, or `bt on`).
 
 `make bt-test` (about 5 minutes; `tests/bt_emu.py`), NanoEmu with its
 BCM2076B1 model and its pretend headphones (`bt-peer=headset`, which
-decode the SBC stream into a file): off at start; Settings switch, Scan
+decode the SBC stream into a file): off at start; Settings switch, Scan line
 finds the headphones, a tap pairs and connects; pairing keys in RAM and
 the iPod's files still read-only; test tones reach the headphones at the
 wired volume and never above -20 dB at full volume; after a disconnect

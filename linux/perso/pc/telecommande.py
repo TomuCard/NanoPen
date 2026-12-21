@@ -30,7 +30,7 @@ import time
 from datetime import datetime
 
 # Button on the iPod -> command started on this computer. The order is the
-# order of the buttons, six a page.
+# order of the buttons, top to bottom.
 COMMANDS = {
     "Ouvrir Firefox": ["firefox"],
     "Volume +": ["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+"],

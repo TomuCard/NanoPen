@@ -261,6 +261,26 @@ Deux gestes ne sont pas à toi :
   1,5 seconde après si elle est encore là. Une app n'a rien à faire pour ça,
   et c'est la porte de sortie quand elle est bloquée.
 
+**Un menu dans ton app** : `ui.h` a une liste verticale toute faite,
+`struct ui_list`, celle de l'accueil, de Réglages et de Télécom. Elle gère le
+défilement au doigt, la surbrillance avec Volume + / −, et rend la ligne
+ouverte (tape ou Lecture/pause). Exemple complet : `perso/apps/telecommande.c`.
+
+```c
+static struct ui_list list = { 3, 0, 0, -1, 24, 240, 0, 0, 0 };	/* 3 lignes, de y 24 à 240 */
+
+/* dessin */
+for (int i = ui_list_first(&list), y; i < list.n && (y = ui_list_y(&list, i)) < list.y1; i++) {
+	int hi = ui_list_row(&list, i, y);	/* fond, 1 si en surbrillance */
+	ui_text(16, y + 12, noms[i], 2, C_TEXT, 0);
+}
+ui_list_bar(&list);			/* puis la barre du haut par-dessus */
+
+/* événements : i >= 0, c'est la ligne choisie */
+i = ui_list_touch(&list, &t, &redraw);	/* après ui_touch_event(), avant t.was = t.down */
+i = ui_list_key(&list, &e, &redraw);	/* pour chaque événement des boutons */
+```
+
 ## 6. La tuile
 
 L'accueil est une liste verticale, une ligne par app (comme les menus des

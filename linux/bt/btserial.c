@@ -26,10 +26,10 @@
  * without a code. Pairings live in RAM (gone at restart). Nothing is run
  * from what the phone sends: it is only printed.
  *
- * The same program is also btscan (bt/btscan.c) and btmedia (bt/btmedia.c,
- * the music remote), symlinks in the Bluetooth programs: one static copy
- * of libdbus instead of three. The agent and the D-Bus helpers below are
- * shared with btmedia (btdbus.h).
+ * The same program is also btscan (bt/btscan.c), btmedia (bt/btmedia.c,
+ * the music remote) and btnotif (bt/btnotif.c, the phone's notifications),
+ * symlinks in the Bluetooth programs: one static copy of libdbus instead
+ * of four. The agent and the D-Bus helpers below are shared (btdbus.h).
  *
  * One connection at a time: a second one is refused while the first is
  * open. The phone's line ends (\r, \n or \r\n) are shown as one line end;
@@ -138,7 +138,7 @@ void dict_str(DBusMessageIter *d, const char *k, const char *v)
 	dbus_message_iter_close_container(d, &e);
 }
 
-static void dict_u16(DBusMessageIter *d, const char *k, dbus_uint16_t v)
+void dict_u16(DBusMessageIter *d, const char *k, dbus_uint16_t v)
 {
 	DBusMessageIter e, var;
 
@@ -350,6 +350,10 @@ int main(int argc, char **argv)
 	if (!strcmp(name, "btmedia")) {
 		me = "btmedia";
 		return btmedia_main(argc, argv);
+	}
+	if (!strcmp(name, "btnotif")) {
+		me = "btnotif";
+		return btnotif_main(argc, argv);
 	}
 	setvbuf(stdin, NULL, _IONBF, 0);
 	signal(SIGPIPE, SIG_IGN);

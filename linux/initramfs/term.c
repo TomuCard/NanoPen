@@ -45,6 +45,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "font8x8.h"
+#include "notif.h"
 
 #define VW 240
 #define VH 432
@@ -60,9 +61,12 @@ static int fb_stride;
 static size_t fb_bytes;
 static int drawn;
 
+/* the whole screen, but the rows of a notification banner (notif.h) */
 static void flush(void)
 {
-    if (drawn) memcpy(fb_screen, fb, fb_bytes);
+    size_t top = (size_t)banner_rows() * fb_stride * 4;
+
+    if (drawn && top < fb_bytes) memcpy((char *)fb_screen + top, (char *)fb + top, fb_bytes - top);
     drawn = 0;
 }
 static volatile sig_atomic_t paused, resumed;

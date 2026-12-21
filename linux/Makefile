@@ -24,13 +24,14 @@ IPOD    ?=
 PERSO_ARGS ?=
 
 # Your own values: .env (see .env.example), else these. They reach the iPod
-# as /etc/nanopen.env, read by bt (the name), bt-phone (PIN, visibility)
-# and the Musique tile (the phone).
+# as /etc/nanopen.env, read by bt (the name), bt-phone (PIN, visibility),
+# the Musique tile (the phone) and bt (NANOPEN_NOTIFS: btnotif or not).
 -include $(CURDIR)/.env
 NANOPEN_BT_NAME    ?= iPod nano
 NANOPEN_BT_PIN     ?= 0000
 NANOPEN_BT_VISIBLE ?= 180
 NANOPEN_PHONE      ?=
+NANOPEN_NOTIFS     ?= 1
 
 LINUX_VER     := 6.18.65
 LINUX_SHA256  := c92606f956f09dc50b5a0e2af9e86763fce27ada1647de97f8d1ac8cfc95801d
@@ -129,11 +130,11 @@ $(BBSRC)/busybox: $(SYSROOT)/lib/libc.a $(OUT)/.src-busybox busybox.config
 $(OUT)/font8x8.h: $(OUT)/.src-linux
 	python3 tools/font2h.py $(KSRC)/lib/fonts/font_8x8.c > $@
 
-$(OUT)/term: initramfs/term.c $(OUT)/font8x8.h $(SYSROOT)/lib/libc.a
+$(OUT)/term: initramfs/term.c initramfs/notif.h $(OUT)/font8x8.h $(SYSROOT)/lib/libc.a
 	SYSROOT=$(SYSROOT) CROSS=$(CROSS) $(UCC) -O2 -Wall -I$(OUT) -o $@ $<
 
 # the Settings tile (USB serial console and Bluetooth switches)
-$(OUT)/settings: initramfs/settings.c initramfs/ui.h $(OUT)/font8x8.h $(SYSROOT)/lib/libc.a
+$(OUT)/settings: initramfs/settings.c initramfs/ui.h initramfs/notif.h $(OUT)/font8x8.h $(SYSROOT)/lib/libc.a
 	SYSROOT=$(SYSROOT) CROSS=$(CROSS) $(UCC) -O2 -Wall -Wextra -I$(OUT) -o $@ $<
 
 # ---- the home screen and the programs of perso/ ----
@@ -150,7 +151,7 @@ PERSO_TEMPLATES := $(patsubst perso/template/%.c,$(OUT)/template/%,$(wildcard pe
 PERSO_BINS := $(OUT)/home $(addprefix $(OUT)/apps/,$(PERSO_APPS)) $(addprefix $(OUT)/tools/,$(PERSO_TOOLS))
 PERSO_CC   := SYSROOT=$(SYSROOT) CROSS=$(CROSS) $(UCC) -O2 -Wall -Wextra -I$(OUT) -Iinitramfs -Iperso
 
-$(OUT)/home: perso/home.c initramfs/ui.h $(OUT)/font8x8.h $(SYSROOT)/lib/libc.a
+$(OUT)/home: perso/home.c initramfs/ui.h initramfs/notif.h $(OUT)/font8x8.h $(SYSROOT)/lib/libc.a
 	$(PERSO_CC) -o $@ $<
 	$(CROSS)strip $@
 
@@ -159,12 +160,12 @@ $(OUT)/tools/%: perso/tools/%.c perso/l2cap.h $(SYSROOT)/lib/libc.a
 	$(PERSO_CC) -o $@ $<
 	$(CROSS)strip $@
 
-$(OUT)/apps/%: perso/apps/%.c perso/l2cap.h initramfs/ui.h $(OUT)/font8x8.h $(SYSROOT)/lib/libc.a
+$(OUT)/apps/%: perso/apps/%.c perso/l2cap.h initramfs/ui.h initramfs/notif.h $(OUT)/font8x8.h $(SYSROOT)/lib/libc.a
 	mkdir -p $(OUT)/apps
 	$(PERSO_CC) -o $@ $<
 	$(CROSS)strip $@
 
-$(OUT)/template/%: perso/template/%.c perso/l2cap.h initramfs/ui.h $(OUT)/font8x8.h $(SYSROOT)/lib/libc.a
+$(OUT)/template/%: perso/template/%.c perso/l2cap.h initramfs/ui.h initramfs/notif.h $(OUT)/font8x8.h $(SYSROOT)/lib/libc.a
 	mkdir -p $(OUT)/template
 	$(PERSO_CC) -o $@ $<
 	$(CROSS)strip $@
@@ -179,7 +180,9 @@ $(OUT)/nanopen.env: Makefile $(wildcard .env)
 	echo "$$v" | grep -Eq '^[0-9]{1,5}$$' || { echo ".env: NANOPEN_BT_VISIBLE: seconds, a whole number"; exit 1; }; \
 	f='$(NANOPEN_PHONE)'; [ -z "$$f" ] || echo "$$f" | grep -Eq '^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$$' || \
 	  { echo ".env: NANOPEN_PHONE: an address like 12:34:56:78:9A:BC, or nothing"; exit 1; }; \
-	printf "NANOPEN_BT_NAME='%s'\nNANOPEN_BT_PIN=%s\nNANOPEN_BT_VISIBLE=%s\nNANOPEN_PHONE=%s\n" "$$n" "$$p" "$$v" "$$f" > $@
+	o='$(NANOPEN_NOTIFS)'; [ "$$o" = 0 ] || [ "$$o" = 1 ] || { echo ".env: NANOPEN_NOTIFS: 0 or 1"; exit 1; }; \
+	printf "NANOPEN_BT_NAME='%s'\nNANOPEN_BT_PIN=%s\nNANOPEN_BT_VISIBLE=%s\nNANOPEN_PHONE=%s\nNANOPEN_NOTIFS=%s\n" \
+	  "$$n" "$$p" "$$v" "$$f" "$$o" > $@
 	@echo "nanopen.env: $$(tr '\n' ' ' < $@)"
 
 $(OUT)/initramfs.list: initramfs/files.list initramfs/init $(BBSRC)/busybox $(OUT)/term $(OUT)/settings \

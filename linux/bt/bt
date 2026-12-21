@@ -4,7 +4,9 @@
 #
 #   bt on            chip on (firmware from an iOS image, read-only), then
 #                    D-Bus and bluetoothd: enough for L2CAP links to a PC,
-#                    scans and pairing. No sound.
+#                    scans and pairing. No sound. And btnotif, which waits
+#                    for the phone's notifications (NANOPEN_NOTIFS=0 in
+#                    .env: not started; docs/NOTIFS.md).
 #   bt audio on      the sound for headphones on top: unpacks bluealsa,
 #                    bluealsa-cli and btpcm (their own archive) and starts
 #                    bluealsa. "bt audio off" stops it and gives the
@@ -122,11 +124,11 @@ adapter_up() { dsend org.bluez $HCI org.freedesktop.DBus.Properties.Get string:o
 
 stop_daemons() {
     stop_route
-    for p in bluealsa bluetoothd dbus-daemon; do
+    for p in btnotif bluealsa bluetoothd dbus-daemon; do
         killall $p 2>/dev/null
     done
     sleep 0.3
-    for p in bluealsa bluetoothd dbus-daemon; do
+    for p in btnotif bluealsa bluetoothd dbus-daemon; do
         killall -9 $p 2>/dev/null
     done
     rm -f /run/dbus/pid /run/dbus/system_bus_socket
@@ -243,8 +245,14 @@ on_now() {
     prop $HCI org.bluez.Adapter1 Pairable boolean:true
     # the name others see: NANOPEN_BT_NAME of .env (/etc/nanopen.env)
     NANOPEN_BT_NAME=
+    NANOPEN_NOTIFS=1
     [ -r /etc/nanopen.env ] && . /etc/nanopen.env
     [ -n "$NANOPEN_BT_NAME" ] && prop $HCI org.bluez.Adapter1 Alias string:"$NANOPEN_BT_NAME"
+    # the phone's notifications: btnotif waits for them as long as
+    # Bluetooth is on (bt/btnotif.c); its messages in /tmp/btnotif.log
+    if [ "$NANOPEN_NOTIFS" != 0 ] && [ -x $BIN/btnotif ]; then
+        setsid $BIN/btnotif </dev/null >/tmp/btnotif.log 2>&1 &
+    fi
     touch $RUN/on
     say "on"
 }

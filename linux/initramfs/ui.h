@@ -4,7 +4,8 @@
  * (launcher, music). The iPod is held upright, Home below the screen (as
  * the classic iPods): the view is the panel itself, 240 x 432, x to the
  * right, y down. Drawing goes to a back buffer; ui_flush() copies it to
- * the framebuffer in one go.
+ * the framebuffer in one go (but the rows of a notification banner while
+ * one is shown: notif.h).
  * Text uses the kernel's 8x8 font (code page 437), generated at build time:
  * at scale 1, 30 letters fit across the screen; at scale 2, 15.
  */
@@ -24,6 +25,7 @@
 #include <unistd.h>
 
 #include "font8x8.h"
+#include "notif.h"
 
 #define VW 240
 #define VH 432
@@ -53,7 +55,9 @@ static __attribute__((unused)) int ui_open(void)
 
 static __attribute__((unused)) void ui_flush(void)
 {
-	memcpy(ui_fb, ui_back, (size_t)ui_stride * 4 * 432);
+	size_t top = (size_t)banner_rows() * ui_stride;
+
+	memcpy(ui_fb + top, ui_back + top, ((size_t)ui_stride * 432 - top) * 4);
 }
 
 static inline void ui_px(int x, int y, uint32_t c)
@@ -109,7 +113,8 @@ static const char *ui_next(const char *s, unsigned char *out)
 		{ 0xc4, 0x8e }, { 0xc5, 0x8f }, { 0xc9, 0x90 }, { 0xd6, 0x99 }, { 0xdc, 0x9a },
 		{ 0xdf, 0xe1 }, { 0xd1, 0xa5 }, { 0xe6, 0x91 }, { 0xc6, 0x92 },
 		{ 0xf9, 0x97 }, { 0xf2, 0x95 }, { 0xec, 0x8d }, { 0xff, 0x98 }, { 0xc7, 0x80 },
-		{ 0xab, 0xae }, { 0xbb, 0xaf }, { 0xb0, 0xf8 },
+		{ 0xab, 0xae }, { 0xbb, 0xaf }, { 0xb0, 0xf8 }, { 0xb7, 0xfa }, { 0xa3, 0x9c },
+		{ 0x2022, 0x07 }, { 0x263a, 0x01 },	/* btnotif shows an emoji as 0x263a */
 	};
 	unsigned u = (unsigned char)*s++;
 	int more = u >= 0xf0 ? 3 : u >= 0xe0 ? 2 : u >= 0xc0 ? 1 : 0;

@@ -52,6 +52,8 @@ static const struct tile tiles[] = {
 	{ "Réglages", "USB, Bluetooth", 0x0f, 0xff57606au, { "settings", NULL } },
 	/* a remote for the music of a phone (AVRCP; bt/btmedia.c), sound on the phone */
 	{ "Musique", "du téléphone", 0x0e, 0xff1db954u, { "/apps/musique", NULL } },
+	/* the phone's notifications (bt/btnotif.c receives them; android/ sends) */
+	{ "Notifs", "messages, alertes", '!', 0xffd2691eu, { "/apps/notifications", NULL } },
 	/* buttons that perso/pc/telecommande.py sends, to start things on a computer */
 	{ "Télécom.", "boutons du PC", 0x0a, 0xffbf3989u, { "/apps/telecommande", NULL } },
 	{ "Outils", "Test BT, Lien PC...", '+', 0xff6e7781u, { NULL } },

@@ -9,6 +9,7 @@ NanoPen ne garde que ce qui sert à ça, pris dans deux projets :
 |---|---|---|
 | [`nanoapps/`](nanoapps/) | [NanoApps](https://github.com/nfzerox/NanoApps) (nfzerox, MIT), commit `e81e150` | l'installateur `./start`, le résident, le SDK, l'outil de micrologiciel, et **deux apps** : iOS (qui démarre Linux, y compris à l'allumage) et la tuile Linux |
 | [`linux/`](linux/) | [OSoniPodNano-perso](https://github.com/TomuCard/OSoniPodNano-perso), commit `da44d7a` | le noyau et ses pilotes, BusyBox, le Bluetooth (BlueZ), l'écran d'accueil, le Shell, Réglages, Test BT, Lien PC, Télécom. |
+| [`android/`](android/) | nouveau | l'appli Android **NanoPen Notifs**, qui envoie les notifications du téléphone à l'iPod ([NOTIFS.md](linux/docs/NOTIFS.md)) |
 
 Ce qui a été enlevé : les 50 autres apps NanoApps, leurs données, les jeux
 iOS portés, les captures d'écran, les sondes de mise au point ; côté Linux,
@@ -39,7 +40,8 @@ Sommaire : [état](#état) · [ce qu'il faut](#0-ce-quil-faut) ·
 | Bluetooth allumé au démarrage, sans le son | 🔧 code écrit, **pas encore essayé sur l'iPod** |
 | Ligne « Son (casque) » dans Réglages pour le son vers un casque | 🔧 code écrit, **pas encore essayé sur l'iPod** |
 | Port série Bluetooth pour un téléphone (tuile Mobile) | 🔧 code écrit, **pas encore essayé** (ni iPod, ni téléphone) |
-| Télécommande de la musique du téléphone (tuile Musique, AVRCP) | 🔧 code écrit, testé contre un faux BlueZ, **pas encore essayé** (ni iPod, ni téléphone) : [MUSIQUE.md](linux/docs/MUSIQUE.md) |
+| Télécommande de la musique du téléphone (tuile Musique, AVRCP et touches HID) | ✅ essayée le 21 décembre 2026 avec un téléphone Android : [MUSIQUE.md](linux/docs/MUSIQUE.md) |
+| Notifications du téléphone sur l'iPod (ligne Notifs, appli Android `android/`) | 🔧 code écrit, testé sur PC, **pas encore essayé** (ni iPod, ni téléphone) : [NOTIFS.md](linux/docs/NOTIFS.md) |
 
 ## 0. Ce qu'il faut
 
@@ -167,6 +169,14 @@ ou aux boutons de l'iPod, Volume +/− pour celui du téléphone. Le son reste s
 le téléphone. Association, test et dépannage :
 [linux/docs/MUSIQUE.md](linux/docs/MUSIQUE.md).
 
+### Les notifications du téléphone
+
+L'appli Android du dossier `android/` (**NanoPen Notifs**) envoie chaque
+notification du téléphone à l'iPod par Bluetooth : bannière de 5 secondes en
+haut de l'écran, et les 20 dernières dans la ligne **Notifs** de l'accueil
+(en mémoire vive seulement). Construire et installer l'APK, essayer,
+dépanner : [linux/docs/NOTIFS.md](linux/docs/NOTIFS.md).
+
 ### Le son vers un casque, seulement si tu en as besoin
 
 Tuile **Réglages**, Bluetooth allumé : la ligne **Son (casque)**. Elle décompresse les
@@ -257,7 +267,8 @@ iTunes/Finder.
 | `linux/bt/btserial.c`, `linux/perso/scripts/bt-phone`, tuile Mobile | le port série pour un téléphone : un agent d'association qui accepte tout, le service SPP sur le canal RFCOMM 1, le texte dans les deux sens. Le même programme fait `btscan` (une seule copie de libdbus) |
 | `linux/.env.example`, `linux/Makefile` | le nom, le PIN et la visibilité dans `.env`, copiés en `/etc/nanopen.env` sur l'iPod ; `bt on` donne le nom à l'adaptateur |
 | `linux/kernel/nano7.config` | `CONFIG_BT_RFCOMM=y` (sockets seulement, sans `/dev/rfcomm`) : +20 Ko pour `linux.bin` |
-| `linux/perso/home.c` | sans les tuiles Musique (le lecteur local) et Chat : Shell, Réglages, Musique (la télécommande du téléphone), Télécom. et Outils (Test BT, Lien PC, Mobile), en liste verticale, iPod debout |
+| `linux/perso/home.c` | sans les tuiles Musique (le lecteur local) et Chat : Shell, Réglages, Musique (la télécommande du téléphone), Notifs, Télécom. et Outils (Test BT, Lien PC, Mobile), en liste verticale, iPod debout |
+| `linux/bt/btnotif.c`, `linux/perso/apps/notifications.c`, `linux/initramfs/notif.h`, `android/` | les notifications du téléphone : `btnotif` (un nom de plus de `btserial`) les reçoit sur le canal RFCOMM 3, garde les 20 dernières dans `/tmp` et dessine la bannière ; la ligne Notifs les liste ; l'appli Android les envoie. `NANOPEN_NOTIFS` dans `.env` |
 | `linux/bt/btmedia.c`, `linux/perso/apps/musique.c` | la télécommande de la musique du téléphone : `btmedia` (un nom de plus du programme `btserial`, donc sans nouvelle bibliothèque) ouvre la liaison AVRCP par bluetoothd ; la tuile affiche titre, artiste, avancement et envoie lecture/pause, suivant, précédent, volume. `NANOPEN_PHONE` dans `.env` |
 | `linux/bt/bt` | un seul `bt on` à la fois : une tuile ouverte pendant la mise en route du démarrage l'attend au lieu de rallumer la puce |
 | `linux/bt/main.conf` | `Experimental = true`, pour `ConnectDevice` (joindre le téléphone de `.env` sans recherche) |
@@ -274,17 +285,19 @@ d'identifiant `hb.ios`. C'est donc elle qui doit savoir démarrer Linux.
   sur l'iPod. Ce qui doit durer part vers le PC en Bluetooth.
 - **Mémoire** : le Bluetooth allumé prend 3,8 Mo de programmes décompressés
   dans `/tmp`, 7,6 Mo avec le son, sur 62 Mo.
-- **Téléphone** : Android par le port série (tuile Mobile) ; pas d'iPhone.
+- **Téléphone** : Android (Musique, Notifs, le port série de la tuile
+  Mobile) ; pas d'iPhone.
   Le lien PC (tuile Lien PC, L2CAP) reste réservé à un PC sous Linux.
-- **Bluetooth** : classique et L2CAP seulement (pas de LE, de RFCOMM, de
-  clavier/souris), l'iPod attend et c'est le PC (Linux) qui appelle, 0,5 Ko/s
-  du PC vers l'iPod. Casque Bluetooth **pas essayé**.
+- **Bluetooth** : classique seulement (L2CAP, RFCOMM ; pas de LE). Vers un
+  PC, l'iPod attend et c'est le PC (Linux) qui appelle, 0,5 Ko/s du PC vers
+  l'iPod. Casque Bluetooth **pas essayé**.
 - **Pas de mise en veille** sous Linux : l'écran reste allumé. Un iPod qui
   démarre toujours sur Linux, c'est un iPod qu'il faut penser à éteindre.
 - Le détail : [linux/docs/BLUETOOTH.md](linux/docs/BLUETOOTH.md),
   [linux/docs/APPS.md](linux/docs/APPS.md) (écrire une app),
   [linux/docs/TELECOMMANDE.md](linux/docs/TELECOMMANDE.md),
-  [linux/docs/MUSIQUE.md](linux/docs/MUSIQUE.md). Les trois premiers
+  [linux/docs/MUSIQUE.md](linux/docs/MUSIQUE.md),
+  [linux/docs/NOTIFS.md](linux/docs/NOTIFS.md). Les trois premiers
   viennent d'OSoniPodNano-perso : ils citent parfois des tuiles ou des
   commandes (`make perso`, Musique, Chat) qui ne sont plus dans NanoPen.
 

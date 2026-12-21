@@ -25,8 +25,10 @@ Sommaire : [en bref](#1-en-bref) · [les couches](#2-les-couches) ·
   (0,5 Ko/s).
 - Il faut sur l'iPod le **correctif de la puce** (`bcm2076b1_patchram.hcd`),
   qu'on extrait de son propre iPod. Sans lui la radio n'émet ni ne reçoit.
-- Pas de Bluetooth LE, pas de port série Bluetooth (RFCOMM), pas de clavier ou
-  souris Bluetooth, et un téléphone ne peut pas jouer le rôle du PC.
+- Pas de Bluetooth LE, pas de clavier ou souris Bluetooth, et un téléphone ne
+  peut pas jouer le rôle du PC. Le port série Bluetooth (RFCOMM) sert à un
+  téléphone : tuile Mobile (canal 1) et notifications ([NOTIFS.md](NOTIFS.md),
+  canal 3).
 
 ## 2. Les couches
 
@@ -53,8 +55,8 @@ Sommaire : [en bref](#1-en-bref) · [les couches](#2-les-couches) ·
   des octets. Il présente le port au noyau, dont les pilotes standard
   (`hci_uart`, `hci_bcm`, `btbcm`) configurent la puce.
 - **Le noyau** fournit ensuite le Bluetooth classique : HCI et L2CAP. C'est
-  tout ce qui est compilé (`kernel/nano7.config` : `CONFIG_BT_BREDR`, sans
-  `BT_LE`, `BT_RFCOMM`, `BT_HIDP` ni `BT_BNEP`).
+  tout ce qui est compilé (`kernel/nano7.config` : `CONFIG_BT_BREDR` et
+  `CONFIG_BT_RFCOMM`, sans `BT_LE`, `BT_HIDP` ni `BT_BNEP`).
 - **BlueZ** (D-Bus 1.14.10, `bluetoothd` 5.79, bluez-alsa 4.3.1) tourne à côté.
   Il sert à la gestion : allumer l'adaptateur, chercher des appareils, appairer
   un casque. Une app qui ouvre un socket L2CAP ne lui parle pas, mais il doit
@@ -290,7 +292,7 @@ Ce qui a bien marché pour la télécommande :
 | Limite | Détail |
 |---|---|
 | Le correctif est obligatoire | sans `bcm2076b1_patchram.hcd` sur l'iPod, la radio est muette. Le fichier appartient à Broadcom et Apple : chacun l'extrait de son iPod, il n'est pas dans le dépôt. |
-| Bluetooth classique seulement | pas de Bluetooth LE (donc pas de capteurs, montres, balises), pas de RFCOMM (port série), pas de HID (clavier, souris, manette), pas de réseau. Ces options existent dans le noyau Linux mais ne sont pas compilées, et **aucune n'a été essayée** sur cet iPod. |
+| Bluetooth classique seulement | pas de Bluetooth LE (donc pas de capteurs, montres, balises), pas de HID (clavier, souris, manette), pas de réseau. Ces options existent dans le noyau Linux mais ne sont pas compilées, et **aucune n'a été essayée** sur cet iPod. |
 | L'autre bout est un PC sous Linux | le L2CAP n'est offert par le module `socket` de Python que sous Linux. Les téléphones ne donnent pas le L2CAP classique à leurs applications. |
 | L'iPod attend, le PC appelle | l'inverse est refusé par le PC ([§6](#6-qui-appelle-qui)). |
 | Réception lente | 0,5 Ko/s du PC vers l'iPod ([§8](#8-débits-mesurés)). |
